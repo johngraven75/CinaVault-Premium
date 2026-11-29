@@ -27,10 +27,7 @@ use tauri::State;
 /// `\` as a separator on Windows, so a `Path`-based stem would keep the whole
 /// directory on Linux (where CI runs the tests).
 pub(crate) fn filename_title(file_path: &str) -> String {
-    let name = file_path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(file_path);
+    let name = file_path.rsplit(['/', '\\']).next().unwrap_or(file_path);
     // Strip the extension at the last dot, but keep a leading-dot name intact.
     let stem = match name.rfind('.') {
         Some(dot) if dot > 0 => &name[..dot],
