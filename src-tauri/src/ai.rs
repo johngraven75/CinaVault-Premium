@@ -1,7 +1,7 @@
 // CinaVault Premium — AI Diagnostics Module (HuggingFace Inference)
 use crate::enrichment::{classify_library_item, LibraryItemRecord, SourceKind};
-use crate::{task_progress, AppState};
-use std::collections::{BTreeSet, HashMap};
+use crate::AppState;
+use std::collections::BTreeSet;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 use std::path::Path;

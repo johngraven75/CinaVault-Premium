@@ -28,7 +28,7 @@ use tauri::State;
 /// directory on Linux (where CI runs the tests).
 pub(crate) fn filename_title(file_path: &str) -> String {
     let name = file_path
-        .rsplit(|c| c == '/' || c == '\\')
+        .rsplit(['/', '\\'])
         .next()
         .unwrap_or(file_path);
     // Strip the extension at the last dot, but keep a leading-dot name intact.
@@ -369,10 +369,8 @@ mod tests {
         assert_eq!(remaining, 0, "the library row is gone");
     }
 
-    fn read_match_row(
-        db: &Database,
-        id: i64,
-    ) -> (
+    /// One row of the media_items match columns read back by tests.
+    type MatchRow = (
         String,
         Option<String>,
         Option<String>,
@@ -382,7 +380,9 @@ mod tests {
         Option<String>,
         Option<String>,
         Option<String>,
-    ) {
+    );
+
+    fn read_match_row(db: &Database, id: i64) -> MatchRow {
         db.conn
             .query_row(
                 "SELECT title, overview, poster_path, backdrop_path, year, rating, genre, tmdb_id, imdb_id FROM media_items WHERE id = ?1",

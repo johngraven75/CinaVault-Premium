@@ -304,13 +304,13 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
     }
     let standard_lookups: Vec<ItemKind> = lookups
         .iter()
-        .cloned()
         .filter(|item| !(adult_allowed && item.adult))
+        .cloned()
         .collect();
     let adult_lookups: Vec<ItemKind> = lookups
         .iter()
-        .cloned()
         .filter(|item| adult_allowed && item.adult)
+        .cloned()
         .chain(pending_kinds.iter().cloned())
         .collect();
     let lookup_total = standard_lookups.len() + adult_lookups.len();

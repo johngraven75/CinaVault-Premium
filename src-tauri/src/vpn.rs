@@ -333,7 +333,7 @@ fn msiexec_install_script(msi_path: &str) -> String {
 /// rather than claim a hash check happened.
 #[allow(dead_code)]
 fn pinned_hash_gate_passes(expected: Option<&str>, actual: &str) -> bool {
-    expected.map_or(true, |expected| expected.eq_ignore_ascii_case(actual))
+    expected.is_none_or(|expected| expected.eq_ignore_ascii_case(actual))
 }
 
 #[cfg(target_os = "windows")]

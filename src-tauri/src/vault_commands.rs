@@ -13,11 +13,11 @@ use crate::db::Database;
 use crate::vault::{
     change_passphrase as core_change_passphrase, export_backup as core_export_backup,
     import_backup as core_import_backup, is_configured, lock_vault_files,
-    migrate_vault as core_migrate, read_metadata, session_db_path, setup_vault as core_setup,
+    migrate_vault as core_migrate, read_metadata, setup_vault as core_setup,
     unlock_vault_files, vault_status as core_status, VaultStatus,
 };
 use std::path::PathBuf;
-use tauri::{Manager, State};
+use tauri::State;
 
 use crate::AppState;
 
