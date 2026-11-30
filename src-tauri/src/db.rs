@@ -932,7 +932,13 @@ impl Database {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn upsert_scanned_media_item_data(&self, item: &MediaItem) -> SqlResult<bool> {
+    /// Upserts one scanned row. Returns `(inserted, row_id)`: the row id
+    /// comes back directly — `last_insert_rowid` on insert, the existing id
+    /// on update — so callers never re-SELECT it (F5).
+    pub fn upsert_scanned_media_item_data(
+        &self,
+        item: &MediaItem,
+    ) -> SqlResult<(bool, Option<i64>)> {
         let existing_id = self.conn.query_row(
             "SELECT id FROM media_items WHERE file_path = ?1",
             params![&item.file_path],
@@ -964,11 +970,11 @@ impl Database {
                         id
                     ],
                 )?;
-                Ok(false)
+                Ok((false, Some(id)))
             }
             Err(rusqlite::Error::QueryReturnedNoRows) => {
-                self.add_media_item_data(item)?;
-                Ok(true)
+                let id = self.add_media_item_data(item)?;
+                Ok((true, Some(id)))
             }
             Err(err) => Err(err),
         }
@@ -2106,7 +2112,7 @@ mod tests {
 
         original.title = "Embedded Title".to_string();
         original.file_size = Some(200);
-        let inserted = db
+        let (inserted, _) = db
             .upsert_scanned_media_item_data(&original)
             .expect("scan upsert should succeed");
 
@@ -2150,7 +2156,7 @@ mod tests {
             .expect("initial insert should succeed");
 
         original.poster_path = Some(r"C:\media\movie-poster.jpg".to_string());
-        let inserted = db
+        let (inserted, _) = db
             .upsert_scanned_media_item_data(&original)
             .expect("scan upsert should succeed");
 

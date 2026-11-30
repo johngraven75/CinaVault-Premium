@@ -22,7 +22,7 @@
 use crate::task_progress::{self, MetadataTaskGuard};
 use crate::AppState;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -111,11 +111,14 @@ fn start_worker(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             let batch: Vec<i64> = take_queue(&PENDING);
+            // F6: the retry filter used to scan the whole batch per id
+            // (O(n²)); a set makes it linear.
+            let batch_set: HashSet<i64> = batch.iter().copied().collect();
             let retry: Vec<i64> = take_queue(&RETRY)
                 .into_iter()
-                .filter(|id| !batch.contains(id))
+                .filter(|id| !batch_set.contains(id))
                 .collect();
-            let summary = run(app.state::<AppState>(), batch, retry).await;
+            let summary = run(app.clone(), app.state::<AppState>(), batch, retry).await;
             log::info!("Post-scan work finished: {summary}");
             let more = queued_work();
             if !more {
@@ -174,66 +177,80 @@ struct ItemKind {
 }
 
 fn load_kinds(state: &AppState, ids: &[i64]) -> Vec<ItemKind> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
     let Ok(db) = state.db.lock() else {
         return Vec::new();
     };
-    ids.iter()
-        .filter_map(|id| {
-            db.conn
-                .query_row(
-                    "SELECT mi.file_path, mi.media_type, mi.title, ms.name, ms.path \
-                     FROM media_items mi \
-                     LEFT JOIN media_sources ms ON ms.id = mi.source_id \
-                     WHERE mi.id = ?1",
-                    [id],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, Option<String>>(3)?,
-                            row.get::<_, Option<String>>(4)?,
-                        ))
-                    },
-                )
-                .ok()
-                .map(|(file_path, media_type, title, source_name, source_path)| {
-                    let kind = media_type.to_ascii_lowercase();
-                    // Issue 2 (f): the hint classifier runs here, before any
-                    // lookup, so an adult item scanned under a generic type
-                    // is still routed to the adult pass below.
-                    let probe = crate::enrichment::LibraryItemRecord {
-                        id: *id,
-                        title,
-                        file_path: file_path.clone(),
-                        media_type: media_type.clone(),
-                        overview: None,
-                        poster_path: None,
-                        year: None,
-                        rating: None,
-                        genre: None,
-                        tmdb_id: None,
-                        imdb_id: None,
-                        source_name,
-                        source_path,
-                    };
-                    let adult = kind == "adult"
-                        || crate::enrichment::classify_library_item(&probe)
-                            == crate::enrichment::SourceKind::AdultVideo;
-                    ItemKind {
-                        id: *id,
-                        file_path,
-                        video: kind != "music",
-                        standard_video: matches!(kind.as_str(), "movie" | "episode" | "video"),
-                        media_type,
-                        adult,
-                    }
-                })
-        })
-        .collect()
+    // F6: one query for the whole batch instead of one prepared query per
+    // id (this ran up to 3x per post-scan run). Results are re-ordered to
+    // match the input, so callers still see items in queue order.
+    let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    let sql = format!(
+        "SELECT mi.id, mi.file_path, mi.media_type, mi.title, ms.name, ms.path \
+         FROM media_items mi \
+         LEFT JOIN media_sources ms ON ms.id = mi.source_id \
+         WHERE mi.id IN ({placeholders})"
+    );
+    let mut stmt = match db.conn.prepare(&sql) {
+        Ok(stmt) => stmt,
+        Err(_) => return Vec::new(),
+    };
+    let rows = match stmt.query_map(rusqlite::params_from_iter(ids.iter()), |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, Option<String>>(4)?,
+            row.get::<_, Option<String>>(5)?,
+        ))
+    }) {
+        Ok(rows) => rows,
+        Err(_) => return Vec::new(),
+    };
+    let mut by_id: std::collections::HashMap<i64, ItemKind> = std::collections::HashMap::new();
+    for row in rows.flatten() {
+        let (id, file_path, media_type, title, source_name, source_path) = row;
+        let kind = media_type.to_ascii_lowercase();
+        // Issue 2 (f): the hint classifier runs here, before any
+        // lookup, so an adult item scanned under a generic type
+        // is still routed to the adult pass below.
+        let probe = crate::enrichment::LibraryItemRecord {
+            id,
+            title,
+            file_path: file_path.clone(),
+            media_type: media_type.clone(),
+            overview: None,
+            poster_path: None,
+            year: None,
+            rating: None,
+            genre: None,
+            tmdb_id: None,
+            imdb_id: None,
+            source_name,
+            source_path,
+        };
+        let adult = kind == "adult"
+            || crate::enrichment::classify_library_item(&probe)
+                == crate::enrichment::SourceKind::AdultVideo;
+        by_id.insert(
+            id,
+            ItemKind {
+                id,
+                file_path,
+                video: kind != "music",
+                standard_video: matches!(kind.as_str(), "movie" | "episode" | "video"),
+                media_type,
+                adult,
+            },
+        );
+    }
+    ids.iter().filter_map(|id| by_id.get(id).cloned()).collect()
 }
 
-async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Value {
+async fn run(app: AppHandle, state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Value {
     let busy_after_wait = wait_for_other_tasks().await;
     let steps = match state.db.lock() {
         Ok(db) => Steps::read(&db),
@@ -246,27 +263,43 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
     // builds skip this entirely: adult handling stays blocked there.
     // Rescanned items are not rewritten here — when one of them is enriched
     // by the adult pass, its write reclassifies it the same way.
+    // F6: one UPDATE for the whole reclassification batch instead of one
+    // lock + UPDATE per adult item.
     let mut reclassified = 0usize;
     if crate::edition::ensure_adult_allowed().is_ok() {
-        for item in items.iter_mut() {
-            if item.adult && !item.media_type.eq_ignore_ascii_case("adult") {
-                let updated = state
-                    .db
-                    .lock()
-                    .map(|db| {
-                        db.conn
-                            .execute(
-                                "UPDATE media_items SET media_type = 'adult' WHERE id = ?1",
-                                rusqlite::params![item.id],
-                            )
-                            .map(|count| count > 0)
-                            .unwrap_or(false)
-                    })
-                    .unwrap_or(false);
-                if updated {
-                    item.media_type = "adult".to_string();
-                    reclassified += 1;
+        let to_reclassify: Vec<i64> = items
+            .iter()
+            .filter(|item| item.adult && !item.media_type.eq_ignore_ascii_case("adult"))
+            .map(|item| item.id)
+            .collect();
+        if !to_reclassify.is_empty() {
+            let placeholders = to_reclassify
+                .iter()
+                .map(|_| "?")
+                .collect::<Vec<_>>()
+                .join(",");
+            let updated = state
+                .db
+                .lock()
+                .map(|db| {
+                    db.conn
+                        .execute(
+                            &format!(
+                                "UPDATE media_items SET media_type = 'adult' WHERE id IN ({placeholders})"
+                            ),
+                            rusqlite::params_from_iter(to_reclassify.iter()),
+                        )
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+            if updated > 0 {
+                let targets: HashSet<i64> = to_reclassify.into_iter().collect();
+                for item in items.iter_mut() {
+                    if targets.contains(&item.id) {
+                        item.media_type = "adult".to_string();
+                    }
                 }
+                reclassified = updated;
             }
         }
     }
@@ -341,7 +374,7 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
     .iter()
     .sum::<usize>()
     .max(1);
-    let mut guard = MetadataTaskGuard::start(
+    let guard = MetadataTaskGuard::start(
         "post_scan",
         "New titles",
         total,
@@ -383,25 +416,60 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
             });
             done += lookup_total;
         } else {
+            // F1: standard lookups run concurrently (bounded), one task per
+            // item. Each task owns an AppHandle clone and derives its own
+            // State inside the task, so the spawned futures are 'static.
+            // Results merge in completion order; `done` still counts every
+            // finished lookup for the progress bar and chapter offset.
+            let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
+                crate::enrichment::ENRICHMENT_CONCURRENCY,
+            ));
+            let mut tasks = tokio::task::JoinSet::new();
             for item in &standard_lookups {
                 if task_progress::stop_requested() {
                     break;
                 }
-                guard.update(done, format!("Looking up metadata: {}", item.file_path));
-                match crate::metadata_enrichment_runtime::check_media_item_metadata(
-                    state.clone(),
-                    item.id,
-                )
-                .await
-                {
-                    Ok(result) => {
-                        if result.get("metadata_updated").and_then(Value::as_bool) == Some(true) {
-                            updated += 1;
+                let task_app = app.clone();
+                let id = item.id;
+                let file_path = item.file_path.clone();
+                let semaphore = semaphore.clone();
+                tasks.spawn(async move {
+                    let _permit = semaphore
+                        .acquire_owned()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    let state = task_app.state::<AppState>();
+                    let result =
+                        crate::metadata_enrichment_runtime::check_media_item_metadata(state, id)
+                            .await;
+                    Ok::<_, String>((id, file_path, result))
+                });
+            }
+            while let Some(joined) = tasks.join_next().await {
+                match joined {
+                    Ok(Ok((_, file_path, result))) => {
+                        done += 1;
+                        guard.update(done, format!("Looking up metadata: {file_path}"));
+                        match result {
+                            Ok(result) => {
+                                if result.get("metadata_updated").and_then(Value::as_bool)
+                                    == Some(true)
+                                {
+                                    updated += 1;
+                                }
+                            }
+                            Err(error) => errors.push(format!("{file_path}: {error}")),
                         }
                     }
-                    Err(error) => errors.push(format!("{}: {error}", item.file_path)),
+                    Ok(Err(error)) => {
+                        done += 1;
+                        errors.push(error);
+                    }
+                    Err(error) => {
+                        done += 1;
+                        errors.push(format!("metadata lookup task failed: {error}"));
+                    }
                 }
-                done += 1;
             }
             // Issue 2 (a): adult items run through the gather's per-item
             // enrichment — provider merge, sidecar/app-cache poster,
@@ -427,14 +495,22 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
                             .map_err(|error| error.to_string())
                         {
                             Ok(client) => {
+                                // F1: adult items enrich concurrently
+                                // (bounded), one task per item. The record
+                                // load stays in the driver (cheap SELECT);
+                                // each task owns an AppHandle clone and
+                                // derives its own State inside the task.
+                                let client = std::sync::Arc::new(client);
+                                let provider_keys = std::sync::Arc::new(provider_keys);
+                                let extra_adult = std::sync::Arc::new(extra_adult);
+                                let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
+                                    crate::enrichment::ENRICHMENT_CONCURRENCY,
+                                ));
+                                let mut tasks = tokio::task::JoinSet::new();
                                 for item in &adult_lookups {
                                     if task_progress::stop_requested() {
                                         break;
                                     }
-                                    guard.update(
-                                        done,
-                                        format!("Looking up adult metadata: {}", item.file_path),
-                                    );
                                     let record = match state.db.lock() {
                                         Ok(db) => crate::enrichment::load_library_item_record(
                                             &db, item.id,
@@ -449,39 +525,77 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
                                         done += 1;
                                         continue;
                                     };
-                                    match crate::enrichment::enrich_adult_item(
-                                        &state,
-                                        &client,
-                                        &provider_keys,
-                                        &extra_adult,
-                                        &record,
-                                        &mut adult_errors,
-                                    )
-                                    .await
-                                    {
-                                        crate::enrichment::AdultItemOutcome::Enriched {
-                                            fields_updated,
-                                            poster_saved,
-                                            poster_from_chapter_frame,
-                                            ..
-                                        } => {
-                                            if fields_updated > 0 || poster_saved {
-                                                updated += 1;
-                                                adult_updated += 1;
-                                            }
-                                            if poster_saved {
-                                                adult_posters += 1;
-                                            }
-                                            if poster_from_chapter_frame {
-                                                adult_chapter_posters += 1;
+                                    let task_app = app.clone();
+                                    let client = client.clone();
+                                    let provider_keys = provider_keys.clone();
+                                    let extra_adult = extra_adult.clone();
+                                    let semaphore = semaphore.clone();
+                                    let file_path = item.file_path.clone();
+                                    tasks.spawn(async move {
+                                        let _permit = semaphore
+                                            .acquire_owned()
+                                            .await
+                                            .map_err(|error| error.to_string())?;
+                                        let state = task_app.state::<AppState>();
+                                        let mut errors = Vec::new();
+                                        let outcome = crate::enrichment::enrich_adult_item(
+                                            &state,
+                                            &client,
+                                            &provider_keys,
+                                            &extra_adult,
+                                            &record,
+                                            &mut errors,
+                                        )
+                                        .await;
+                                        Ok::<_, String>((file_path, outcome, errors))
+                                    });
+                                }
+                                while let Some(joined) = tasks.join_next().await {
+                                    match joined {
+                                        Ok(Ok((file_path, outcome, errors))) => {
+                                            done += 1;
+                                            guard.update(
+                                                done,
+                                                format!("Looking up adult metadata: {file_path}"),
+                                            );
+                                            adult_errors.extend(errors);
+                                            match outcome {
+                                                crate::enrichment::AdultItemOutcome::Enriched {
+                                                    fields_updated,
+                                                    poster_saved,
+                                                    poster_from_chapter_frame,
+                                                    ..
+                                                } => {
+                                                    if fields_updated > 0 || poster_saved {
+                                                        updated += 1;
+                                                        adult_updated += 1;
+                                                    }
+                                                    if poster_saved {
+                                                        adult_posters += 1;
+                                                    }
+                                                    if poster_from_chapter_frame {
+                                                        adult_chapter_posters += 1;
+                                                    }
+                                                }
+                                                crate::enrichment::AdultItemOutcome::Failed(
+                                                    error,
+                                                ) => {
+                                                    adult_errors.push(error);
+                                                }
+                                                _ => {}
                                             }
                                         }
-                                        crate::enrichment::AdultItemOutcome::Failed(error) => {
+                                        Ok(Err(error)) => {
+                                            done += 1;
                                             adult_errors.push(error);
                                         }
-                                        _ => {}
+                                        Err(error) => {
+                                            done += 1;
+                                            adult_errors.push(format!(
+                                                "adult enrichment task failed: {error}"
+                                            ));
+                                        }
                                     }
-                                    done += 1;
                                 }
                             }
                             Err(error) => {
@@ -542,7 +656,7 @@ async fn run(state: State<'_, AppState>, ids: Vec<i64>, retry: Vec<i64>) -> Valu
             .map(|item| (item.id, item.file_path.clone()))
             .collect();
         summary["chapterThumbs"] =
-            crate::chapters::generate_for_new_items(targets, interval, &mut guard, done).await;
+            crate::chapters::generate_for_new_items(targets, interval, &guard, done).await;
         done += videos.len();
     }
 

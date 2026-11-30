@@ -369,10 +369,9 @@ pub fn start_adult_metadata_job(app: &AppHandle) -> EnrichmentJobStart {
         if take_pending_stop(&task_job_id) {
             return;
         }
-        let state = handle.state::<crate::AppState>();
         let outcome = match tokio::time::timeout(
             std::time::Duration::from_secs(JOB_TIMEOUT_SECS),
-            crate::enrichment::gather_adult_metadata_work(state),
+            crate::enrichment::gather_adult_metadata_work(handle.clone()),
         )
         .await
         {

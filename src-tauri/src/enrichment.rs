@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceKind {
@@ -370,6 +370,142 @@ pub fn safe_rename_target(source: &Path, normalized_title: &str) -> RenameTarget
     RenameTarget::Ready(candidate, cleaned)
 }
 
+/// F1: how many items resolve concurrently in the enrichment phases.
+/// Four in flight bounds provider-call fan-out (each item can open several
+/// provider connections) while keeping the library moving on slow providers.
+pub(crate) const ENRICHMENT_CONCURRENCY: usize = 4;
+
+/// Outcome of the concurrent resolve phase for one library item (F1).
+/// Everything network- or process-bound (ffprobe, provider calls, poster
+/// download) with no DB access, so it can run in a spawned task. The
+/// sequential apply phase owns the NFO/DB/rename writes.
+struct ResolvedLibraryItem {
+    item: LibraryItemRecord,
+    embedded_title: Option<String>,
+    provider: Option<ProviderMatch>,
+    update: MetadataUpdate,
+    poster_downloaded: bool,
+    /// The remote phase hit `ITEM_TIMEOUT_SECS`; the item was skipped with
+    /// an error recorded, exactly as the old loop's `continue` did.
+    timed_out: bool,
+    provider_errors: Vec<String>,
+}
+
+/// Resolves one library item's provider match and poster (F1, phase 1).
+/// Pure network/process work — no DB access — so it can run concurrently.
+/// The apply phase owns the NFO sidecar, DB write, and rename.
+async fn resolve_library_item(
+    client: &reqwest::Client,
+    provider_keys: &HashMap<String, String>,
+    app_data_dir: &Path,
+    item: LibraryItemRecord,
+) -> ResolvedLibraryItem {
+    let mut provider_errors = Vec::new();
+    let embedded_title = extract_embedded_title_async(&item.file_path).await;
+    let source_kind = classify_library_item(&item);
+    let mut queries = build_query_candidates(&item, embedded_title.clone());
+    queries.truncate(enrichment_jobs::MAX_QUERY_CANDIDATES_PER_ITEM);
+    let remote_provider = match tokio::time::timeout(
+        std::time::Duration::from_secs(enrichment_jobs::ITEM_TIMEOUT_SECS),
+        resolve_provider_match(
+            client,
+            provider_keys,
+            source_kind.clone(),
+            &queries,
+            &item.file_path,
+            &mut provider_errors,
+        ),
+    )
+    .await
+    {
+        Ok(provider) => provider,
+        Err(_) => {
+            provider_errors.push(format!(
+                "item_timeout/{}: provider phase exceeded {}s; item will be retried on the next run",
+                item.file_path,
+                enrichment_jobs::ITEM_TIMEOUT_SECS
+            ));
+            return ResolvedLibraryItem {
+                item,
+                embedded_title,
+                provider: None,
+                update: MetadataUpdate::default(),
+                poster_downloaded: false,
+                timed_out: true,
+                provider_errors,
+            };
+        }
+    };
+    let local_title_provider = (source_kind != SourceKind::AdultVideo)
+        .then(|| {
+            local_embedded_title_match(embedded_title.as_deref())
+                .or_else(|| local_display_title_match(&item))
+        })
+        .flatten();
+    let local_artwork_provider = (source_kind != SourceKind::AdultVideo)
+        .then(|| local_sidecar_artwork_match(&item))
+        .flatten();
+    let provider = [
+        remote_provider,
+        local_title_provider,
+        local_artwork_provider,
+    ]
+    .into_iter()
+    .flatten()
+    .reduce(merge_provider_matches);
+
+    let Some(provider) = provider else {
+        return ResolvedLibraryItem {
+            item,
+            embedded_title,
+            provider: None,
+            update: MetadataUpdate::default(),
+            poster_downloaded: false,
+            timed_out: false,
+            provider_errors,
+        };
+    };
+
+    let mut update = build_metadata_update(&item, &provider, &source_kind);
+
+    // Acquire new provider posters and migrate previously stored remote URLs to local sidecars.
+    let mut poster_downloaded = false;
+    let poster_candidate = update.poster_path.clone().or_else(|| {
+        item.poster_path
+            .clone()
+            .filter(|path| path.starts_with("http://") || path.starts_with("https://"))
+    });
+    if let Some(remote_url) = poster_candidate {
+        if remote_url.starts_with("http://") || remote_url.starts_with("https://") {
+            match save_remote_poster(client, &remote_url, &item.file_path, app_data_dir, item.id)
+                .await
+            {
+                Ok(local_path) => {
+                    if update.poster_path.is_none() {
+                        update.changed_fields += 1;
+                    }
+                    update.poster_path = Some(local_path);
+                    poster_downloaded = true;
+                }
+                Err(err) => {
+                    provider_errors
+                        .push(format!("poster_download/{}: {}", item.file_path, err));
+                }
+            }
+        }
+    }
+
+    ResolvedLibraryItem {
+        item,
+        embedded_title,
+        provider: Some(provider),
+        update,
+        poster_downloaded,
+        timed_out: false,
+        provider_errors,
+    }
+}
+
 #[tauri::command]
 pub async fn run_library_enrichment(
     state: State<'_, AppState>,
@@ -454,7 +590,7 @@ pub async fn run_library_enrichment(
         provider_errors: Vec::new(),
         samples: Vec::new(),
     };
-    let mut progress = task_progress::MetadataTaskGuard::start(
+    let progress = task_progress::MetadataTaskGuard::start(
         "library_enrichment",
         if rename_files {
             "Normalize Filenames"
@@ -471,7 +607,76 @@ pub async fn run_library_enrichment(
         .map_err(|err| err.to_string())?;
 
     let total_items = items.len();
+
+    // F1, phase 0 — cheap sequential pre-filter: rows that need no network
+    // work never reach the concurrent phase. The original index is kept so
+    // progress and reporting still count in library order.
+    let mut candidates: Vec<(usize, LibraryItemRecord)> = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {
+        if !is_video_library_item(&item) {
+            report.skipped_non_video_items += 1;
+            continue;
+        }
+        if !Path::new(&item.file_path).exists() {
+            report.skipped_missing_files += 1;
+            continue;
+        }
+        // Rename mode still needs a provider match to judge rename
+        // confidence, so skip-complete applies to metadata-only runs only.
+        if mode == EnrichmentMode::MetadataOnly && item_metadata_complete(&item) {
+            report.skipped_complete += 1;
+            continue;
+        }
+        candidates.push((index, item));
+    }
+
+    // F1, phase 1 — resolve provider matches and posters concurrently,
+    // bounded by ENRICHMENT_CONCURRENCY. The resolve phase is pure network
+    // and process work (ffprobe, provider calls, poster download) and
+    // touches no DB state, so it can run in spawned tasks; the sequential
+    // apply phase below owns the NFO/DB/rename writes.
+    let client = std::sync::Arc::new(client);
+    let provider_keys = std::sync::Arc::new(provider_keys);
+    let app_data_dir = std::sync::Arc::new(state.app_data_dir.clone());
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(ENRICHMENT_CONCURRENCY));
+    let mut tasks = tokio::task::JoinSet::new();
+    for (index, item) in candidates.into_iter() {
+        if task_progress::stop_requested() {
+            report
+                .provider_errors
+                .push("Stopped by user before processing the next item".to_string());
+            break;
+        }
+        let client = client.clone();
+        let provider_keys = provider_keys.clone();
+        let app_data_dir = app_data_dir.clone();
+        let semaphore = semaphore.clone();
+        tasks.spawn(async move {
+            let _permit = semaphore
+                .acquire_owned()
+                .await
+                .map_err(|error| error.to_string())?;
+            let candidate =
+                resolve_library_item(&client, &provider_keys, &app_data_dir, item).await;
+            Ok::<_, String>((index, candidate))
+        });
+    }
+    let mut resolved: Vec<(usize, ResolvedLibraryItem)> = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok(candidate)) => resolved.push(candidate),
+            Ok(Err(error)) => report.provider_errors.push(error),
+            Err(error) => report
+                .provider_errors
+                .push(format!("enrichment task failed: {error}")),
+        }
+    }
+    resolved.sort_by_key(|(index, _)| *index);
+
+    // F1, phase 2 — apply in original order: NFO sidecar, DB write, and
+    // (rename mode) the file rename, exactly as the old sequential loop
+    // did. Progress is reported here, so it still counts in library order.
+    for (index, candidate) in resolved {
         if task_progress::stop_requested() {
             report
                 .provider_errors
@@ -482,109 +687,27 @@ pub async fn run_library_enrichment(
             index + 1,
             format!("Enriching metadata for {} of {}", index + 1, total_items),
         );
-        if !is_video_library_item(&item) {
-            report.skipped_non_video_items += 1;
-            continue;
-        }
-
+        let ResolvedLibraryItem {
+            item,
+            embedded_title,
+            provider,
+            update,
+            poster_downloaded,
+            timed_out,
+            provider_errors,
+        } = candidate;
         let source = Path::new(&item.file_path);
-        if !source.exists() {
-            report.skipped_missing_files += 1;
+        report.provider_errors.extend(provider_errors);
+        if timed_out {
             continue;
         }
-
-        // Rename mode still needs a provider match to judge rename
-        // confidence, so skip-complete applies to metadata-only runs only.
-        if mode == EnrichmentMode::MetadataOnly && item_metadata_complete(&item) {
-            report.skipped_complete += 1;
-            continue;
+        if poster_downloaded {
+            report.posters_downloaded += 1;
         }
-
-        let embedded_title = extract_embedded_title_async(&item.file_path).await;
-        let source_kind = classify_library_item(&item);
-        let mut queries = build_query_candidates(&item, embedded_title.clone());
-        queries.truncate(enrichment_jobs::MAX_QUERY_CANDIDATES_PER_ITEM);
-        let remote_provider = match tokio::time::timeout(
-            std::time::Duration::from_secs(enrichment_jobs::ITEM_TIMEOUT_SECS),
-            resolve_provider_match(
-                &client,
-                &provider_keys,
-                source_kind.clone(),
-                &queries,
-                &item.file_path,
-                &mut report.provider_errors,
-            ),
-        )
-        .await
-        {
-            Ok(provider) => provider,
-            Err(_) => {
-                report.provider_errors.push(format!(
-                    "item_timeout/{}: provider phase exceeded {}s; item will be retried on the next run",
-                    item.file_path,
-                    enrichment_jobs::ITEM_TIMEOUT_SECS
-                ));
-                continue;
-            }
-        };
-        let local_title_provider = (source_kind != SourceKind::AdultVideo)
-            .then(|| {
-                local_embedded_title_match(embedded_title.as_deref())
-                    .or_else(|| local_display_title_match(&item))
-            })
-            .flatten();
-        let local_artwork_provider = (source_kind != SourceKind::AdultVideo)
-            .then(|| local_sidecar_artwork_match(&item))
-            .flatten();
-        let provider = [
-            remote_provider,
-            local_title_provider,
-            local_artwork_provider,
-        ]
-        .into_iter()
-        .flatten()
-        .reduce(merge_provider_matches);
-
         let Some(provider) = provider else {
             report.low_confidence_metadata_only += 1;
             continue;
         };
-
-        let mut update = build_metadata_update(&item, &provider, &source_kind);
-
-        // Acquire new provider posters and migrate previously stored remote URLs to local sidecars.
-        let poster_candidate = update.poster_path.clone().or_else(|| {
-            item.poster_path
-                .clone()
-                .filter(|path| path.starts_with("http://") || path.starts_with("https://"))
-        });
-        if let Some(remote_url) = poster_candidate {
-            if remote_url.starts_with("http://") || remote_url.starts_with("https://") {
-                match save_remote_poster(
-                    &client,
-                    &remote_url,
-                    &item.file_path,
-                    &state.app_data_dir,
-                    item.id,
-                )
-                .await
-                {
-                    Ok(local_path) => {
-                        if update.poster_path.is_none() {
-                            update.changed_fields += 1;
-                        }
-                        update.poster_path = Some(local_path);
-                        report.posters_downloaded += 1;
-                    }
-                    Err(err) => {
-                        report
-                            .provider_errors
-                            .push(format!("poster_download/{}: {}", item.file_path, err));
-                    }
-                }
-            }
-        }
-
         // Write NFO sidecar with all metadata fields
         if update.changed_fields > 0 || update.poster_path.is_some() {
             let nfo_title = update.title.as_deref().unwrap_or(&item.title);
@@ -743,6 +866,41 @@ fn normalize_provider_key(provider: &str) -> String {
     }
 }
 
+/// Runs one provider fetch under the per-provider timeout and returns
+/// `(matched, error)` instead of pushing into a shared error vec, so two
+/// independent providers can be awaited together with `tokio::join!` (F2)
+/// without sharing `&mut` state across the join.
+async fn fetch_provider_timed<F, Fut>(
+    provider: &str,
+    query: &str,
+    fetch: F,
+) -> (Option<ProviderMatch>, Option<String>)
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Option<ProviderMatch>, String>>,
+{
+    if task_progress::stop_requested() {
+        return (None, None);
+    }
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(enrichment_jobs::PROVIDER_TIMEOUT_SECS),
+        fetch(),
+    )
+    .await
+    {
+        Ok(Ok(Some(result))) => (Some(result), None),
+        Ok(Ok(None)) => (None, None),
+        Ok(Err(err)) => (None, Some(format!("{provider}/{query}: {err}"))),
+        Err(_) => (
+            None,
+            Some(format!(
+                "{provider}/{query}: provider timed out after {}s",
+                enrichment_jobs::PROVIDER_TIMEOUT_SECS
+            )),
+        ),
+    }
+}
+
 async fn resolve_provider_match(
     client: &reqwest::Client,
     provider_keys: &HashMap<String, String>,
@@ -764,42 +922,34 @@ async fn resolve_provider_match(
         let mut matches = Vec::new();
         match source_kind {
             SourceKind::AdultVideo => {
-                if let Some(key) = provider_keys.get("tpdb") {
-                    if task_progress::stop_requested() {
-                        return None;
-                    }
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(enrichment_jobs::PROVIDER_TIMEOUT_SECS),
-                        fetch_tpdb_metadata(client, key, query),
-                    )
+                // F2: TPDB and StashDB are independent — the search-then-
+                // detail chain inside each fetch stays sequential (dependent
+                // calls), but the two providers run together.
+                let tpdb = async {
+                    let Some(key) = provider_keys.get("tpdb") else {
+                        return (None, None);
+                    };
+                    fetch_provider_timed("tpdb", query, || {
+                        fetch_tpdb_metadata(client, key, query)
+                    })
                     .await
-                    {
-                        Ok(Ok(Some(result))) => matches.push(result),
-                        Ok(Ok(None)) => {}
-                        Ok(Err(err)) => provider_errors.push(format!("tpdb/{query}: {err}")),
-                        Err(_) => provider_errors.push(format!(
-                            "tpdb/{query}: provider timed out after {}s",
-                            enrichment_jobs::PROVIDER_TIMEOUT_SECS
-                        )),
-                    }
-                }
-                if let Some(key) = provider_keys.get("stashdb") {
-                    if task_progress::stop_requested() {
-                        return None;
-                    }
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(enrichment_jobs::PROVIDER_TIMEOUT_SECS),
-                        fetch_stashdb_metadata(client, key, query),
-                    )
+                };
+                let stashdb = async {
+                    let Some(key) = provider_keys.get("stashdb") else {
+                        return (None, None);
+                    };
+                    fetch_provider_timed("stashdb", query, || {
+                        fetch_stashdb_metadata(client, key, query)
+                    })
                     .await
-                    {
-                        Ok(Ok(Some(result))) => matches.push(result),
-                        Ok(Ok(None)) => {}
-                        Ok(Err(err)) => provider_errors.push(format!("stashdb/{query}: {err}")),
-                        Err(_) => provider_errors.push(format!(
-                            "stashdb/{query}: provider timed out after {}s",
-                            enrichment_jobs::PROVIDER_TIMEOUT_SECS
-                        )),
+                };
+                let (tpdb, stashdb) = tokio::join!(tpdb, stashdb);
+                for (found, error) in [tpdb, stashdb] {
+                    if let Some(result) = found {
+                        matches.push(result);
+                    }
+                    if let Some(error) = error {
+                        provider_errors.push(error);
                     }
                 }
             }
@@ -924,42 +1074,33 @@ async fn fetch_standard_metadata(
     provider_errors: &mut Vec<String>,
     matches: &mut Vec<ProviderMatch>,
 ) {
-    if let Some(key) = provider_keys.get("tmdb") {
-        if task_progress::stop_requested() {
-            return;
-        }
-        match tokio::time::timeout(
-            std::time::Duration::from_secs(enrichment_jobs::PROVIDER_TIMEOUT_SECS),
-            fetch_tmdb_metadata(client, key, query),
-        )
+    // F2: TMDB and OMDB are independent — query them together instead of
+    // paying both latencies in sequence for every item.
+    let tmdb = async {
+        let Some(key) = provider_keys.get("tmdb") else {
+            return (None, None);
+        };
+        fetch_provider_timed("tmdb", query, || {
+            fetch_tmdb_metadata(client, key, query)
+        })
         .await
-        {
-            Ok(Ok(Some(result))) => matches.push(result),
-            Ok(Ok(None)) => {}
-            Ok(Err(err)) => provider_errors.push(format!("tmdb/{query}: {err}")),
-            Err(_) => provider_errors.push(format!(
-                "tmdb/{query}: provider timed out after {}s",
-                enrichment_jobs::PROVIDER_TIMEOUT_SECS
-            )),
-        }
-    }
-    if let Some(key) = provider_keys.get("omdb") {
-        if task_progress::stop_requested() {
-            return;
-        }
-        match tokio::time::timeout(
-            std::time::Duration::from_secs(enrichment_jobs::PROVIDER_TIMEOUT_SECS),
-            fetch_omdb_metadata(client, key, query),
-        )
+    };
+    let omdb = async {
+        let Some(key) = provider_keys.get("omdb") else {
+            return (None, None);
+        };
+        fetch_provider_timed("omdb", query, || {
+            fetch_omdb_metadata(client, key, query)
+        })
         .await
-        {
-            Ok(Ok(Some(result))) => matches.push(result),
-            Ok(Ok(None)) => {}
-            Ok(Err(err)) => provider_errors.push(format!("omdb/{query}: {err}")),
-            Err(_) => provider_errors.push(format!(
-                "omdb/{query}: provider timed out after {}s",
-                enrichment_jobs::PROVIDER_TIMEOUT_SECS
-            )),
+    };
+    let (tmdb, omdb) = tokio::join!(tmdb, omdb);
+    for (found, error) in [tmdb, omdb] {
+        if let Some(result) = found {
+            matches.push(result);
+        }
+        if let Some(error) = error {
+            provider_errors.push(error);
         }
     }
 }
@@ -2299,10 +2440,15 @@ fn record_adult_attempt(
 /// Synchronous gather implementation. Runs inside a background job started
 /// by `gather_adult_metadata` (or, for the one-shot library conversion, by
 /// `convert_entire_library_to_adult`, which first checks the job guard).
+///
+/// Takes the owned `AppHandle` (not a borrowed `State`): each concurrent
+/// item task clones it and derives its own `State` inside the task, which
+/// is what makes the spawned tasks `'static` (F1).
 pub(crate) async fn gather_adult_metadata_work(
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<AdultMetadataReport, String> {
     crate::edition::ensure_adult_allowed()?;
+    let state = app.state::<AppState>();
     let (items, provider_keys, extra_adult) = {
         let db = state.db.lock().map_err(|err| err.to_string())?;
         let mut stmt = db
@@ -2381,7 +2527,7 @@ pub(crate) async fn gather_adult_metadata_work(
     // Issue 1: previously this gather never started a MetadataTaskGuard, so
     // the UI sat on the frontend's local "Starting..." message for the whole
     // run. The guard also gives get_enrichment_job_status its live progress.
-    let mut progress = task_progress::MetadataTaskGuard::start(
+    let progress = task_progress::MetadataTaskGuard::start(
         "adult_metadata_gather",
         "Adult Metadata Gather",
         items.len(),
@@ -2389,6 +2535,16 @@ pub(crate) async fn gather_adult_metadata_work(
     );
     let total_items = items.len();
     let mut stopped = false;
+
+    // F1: enrich up to ENRICHMENT_CONCURRENCY adult items at once. Each
+    // task owns an AppHandle clone and derives its own State inside the
+    // task, so the spawned futures are 'static; outcomes are collected and
+    // mapped to report counters in original order below.
+    let client = std::sync::Arc::new(client);
+    let provider_keys = std::sync::Arc::new(provider_keys);
+    let extra_adult = std::sync::Arc::new(extra_adult);
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(ENRICHMENT_CONCURRENCY));
+    let mut tasks = tokio::task::JoinSet::new();
     for (index, item) in items.into_iter().enumerate() {
         if task_progress::stop_requested() {
             report
@@ -2397,6 +2553,46 @@ pub(crate) async fn gather_adult_metadata_work(
             stopped = true;
             break;
         }
+        let task_app = app.clone();
+        let client = client.clone();
+        let provider_keys = provider_keys.clone();
+        let extra_adult = extra_adult.clone();
+        let semaphore = semaphore.clone();
+        tasks.spawn(async move {
+            let _permit = semaphore
+                .acquire_owned()
+                .await
+                .map_err(|error| error.to_string())?;
+            let state = task_app.state::<AppState>();
+            let mut errors = Vec::new();
+            let outcome = enrich_adult_item(
+                &state,
+                &client,
+                &provider_keys,
+                &extra_adult,
+                &item,
+                &mut errors,
+            )
+            .await;
+            Ok::<_, String>((index, outcome, errors))
+        });
+    }
+    let mut outcomes: Vec<(usize, AdultItemOutcome, Vec<String>)> = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok(result)) => outcomes.push(result),
+            Ok(Err(error)) => report.provider_errors.push(error),
+            Err(error) => report
+                .provider_errors
+                .push(format!("adult enrichment task failed: {error}")),
+        }
+    }
+    outcomes.sort_by_key(|(index, _, _)| *index);
+
+    // Issue 2: the whole per-item pipeline now lives in
+    // `enrich_adult_item`, shared with the post-scan adult pass. The
+    // gather only maps outcomes to report counters here.
+    for (index, outcome, errors) in outcomes {
         progress.update(
             index + 1,
             format!(
@@ -2405,19 +2601,8 @@ pub(crate) async fn gather_adult_metadata_work(
                 total_items
             ),
         );
-        // Issue 2: the whole per-item pipeline now lives in
-        // `enrich_adult_item`, shared with the post-scan adult pass. The
-        // gather only maps outcomes to report counters here.
-        match enrich_adult_item(
-            &state,
-            &client,
-            &provider_keys,
-            &extra_adult,
-            &item,
-            &mut report.provider_errors,
-        )
-        .await
-        {
+        report.provider_errors.extend(errors);
+        match outcome {
             AdultItemOutcome::SkippedNonVideo
             | AdultItemOutcome::SkippedMissingFile
             | AdultItemOutcome::NoMatch

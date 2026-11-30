@@ -133,37 +133,77 @@ pub fn configured_interval_secs(db: &crate::db::Database) -> u64 {
 }
 
 /// After a scan: thumbnails for each new video that has none yet.
+///
+/// F3: videos generate concurrently (bounded by
+/// `ENRICHMENT_CONCURRENCY`), one `spawn_blocking` task per video; the
+/// per-frame seeks stay sequential inside each video, as before — a
+/// single-pass `fps` filter would force a full decode and be slower for
+/// long movies.
 pub async fn generate_for_new_items(
     items: Vec<(i64, String)>,
     interval: u64,
-    progress: &mut crate::task_progress::MetadataTaskGuard,
+    progress: &crate::task_progress::MetadataTaskGuard,
     offset: usize,
 ) -> serde_json::Value {
     let mut generated = 0usize;
     let mut skipped = 0usize;
     let mut errors = Vec::new();
     let ffmpeg = tool_path("ffmpeg");
-    for (index, (_, file_path)) in items.iter().enumerate() {
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
+        crate::enrichment::ENRICHMENT_CONCURRENCY,
+    ));
+    let mut tasks = tokio::task::JoinSet::new();
+    for (_, file_path) in items.iter() {
         if crate::task_progress::stop_requested() {
             break;
         }
-        progress.update(offset + index, format!("Chapter thumbnails: {file_path}"));
         let dir = default_chapter_dir(file_path);
         if has_thumbs(&dir) || !Path::new(file_path).is_file() {
             skipped += 1;
             continue;
         }
         let (path, out, ff) = (file_path.clone(), dir.clone(), ffmpeg.clone());
-        let result = tokio::task::spawn_blocking(move || {
-            generate_thumbs_blocking(&path, &out, interval, &ff)
-        })
-        .await
-        .map_err(|error| error.to_string())
-        .and_then(|result| result);
-        match result {
-            Ok(thumbs) if !thumbs.is_empty() => generated += 1,
-            Ok(_) => errors.push(format!("{file_path}: no frames could be extracted")),
-            Err(error) => errors.push(format!("{file_path}: {error}")),
+        let semaphore = semaphore.clone();
+        tasks.spawn(async move {
+            let _permit = semaphore
+                .acquire_owned()
+                .await
+                .map_err(|error| error.to_string())?;
+            // The blocking task borrows the path, but the driver still needs
+            // it afterwards for progress reporting — clone for the task.
+            let path_for_task = path.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                generate_thumbs_blocking(&path_for_task, &out, interval, &ff)
+            })
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result);
+            Ok::<_, String>((path, result))
+        });
+    }
+    let mut done = 0usize;
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok((file_path, result))) => {
+                done += 1;
+                progress.update(
+                    offset + skipped + done,
+                    format!("Chapter thumbnails: {file_path}"),
+                );
+                match result {
+                    Ok(thumbs) if !thumbs.is_empty() => generated += 1,
+                    Ok(_) => errors.push(format!("{file_path}: no frames could be extracted")),
+                    Err(error) => errors.push(format!("{file_path}: {error}")),
+                }
+            }
+            Ok(Err(error)) => {
+                done += 1;
+                errors.push(error);
+            }
+            Err(error) => {
+                done += 1;
+                errors.push(format!("chapter thumbnail task failed: {error}"));
+            }
         }
     }
     serde_json::json!({

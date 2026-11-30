@@ -401,10 +401,30 @@ pub async fn ai_inference(
 pub(crate) async fn run_network_diagnostics() -> Result<serde_json::Value, String> {
     let mut results = serde_json::Map::new();
 
+    // F8: nslookup and ping are blocking subprocesses (seconds on DNS
+    // failure) — run them on the blocking pool, concurrently, so neither
+    // stalls a Tauri async worker thread.
+    let dns_task = tokio::task::spawn_blocking(|| {
+        std::process::Command::new("nslookup")
+            .arg("google.com")
+            .output()
+    });
+    let ping_task = tokio::task::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        let output = std::process::Command::new("ping")
+            .args(["-n", "3", "8.8.8.8"])
+            .output();
+        #[cfg(not(target_os = "windows"))]
+        let output = std::process::Command::new("ping")
+            .args(["-c", "3", "8.8.8.8"])
+            .output();
+        output
+    });
+    let (dns, ping) = tokio::join!(dns_task, ping_task);
+    let dns = dns.map_err(|error| error.to_string())?;
+    let ping = ping.map_err(|error| error.to_string())?;
+
     // DNS check
-    let dns = std::process::Command::new("nslookup")
-        .arg("google.com")
-        .output();
     results.insert(
         "dns".to_string(),
         serde_json::json!({
@@ -416,15 +436,6 @@ pub(crate) async fn run_network_diagnostics() -> Result<serde_json::Value, Strin
     );
 
     // Ping check
-    #[cfg(target_os = "windows")]
-    let ping = std::process::Command::new("ping")
-        .args(["-n", "3", "8.8.8.8"])
-        .output();
-    #[cfg(not(target_os = "windows"))]
-    let ping = std::process::Command::new("ping")
-        .args(["-c", "3", "8.8.8.8"])
-        .output();
-
     results.insert(
         "ping".to_string(),
         serde_json::json!({
