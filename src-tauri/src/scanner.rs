@@ -270,15 +270,22 @@ fn extract_embedded_title(file_path: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn source_report_json(
-    source: &MediaSource,
-    status: &str,
+/// Per-source scan counts for the maintenance scan summary. Bundled so
+/// `source_report_json` stays under clippy's argument-count limit.
+#[derive(Default)]
+struct SourceScanCounts {
     found: u64,
     added: u64,
     updated: u64,
-    errors: &[String],
     missing_purged: u64,
     missing_kept: u64,
+}
+
+fn source_report_json(
+    source: &MediaSource,
+    status: &str,
+    counts: SourceScanCounts,
+    errors: &[String],
 ) -> serde_json::Value {
     serde_json::json!({
         "source_id": source.id,
@@ -286,11 +293,11 @@ fn source_report_json(
         "path": source.path,
         "enabled": source.enabled,
         "status": status,
-        "found": found,
-        "added": added,
-        "updated": updated,
-        "missing_purged": missing_purged,
-        "missing_kept": missing_kept,
+        "found": counts.found,
+        "added": counts.added,
+        "updated": counts.updated,
+        "missing_purged": counts.missing_purged,
+        "missing_kept": counts.missing_kept,
         "errors": errors,
     })
 }
@@ -772,7 +779,12 @@ pub async fn scan_sources(state: State<'_, AppState>) -> Result<serde_json::Valu
         }
         if !source.enabled {
             skipped += 1;
-            reports.push(source_report_json(source, "disabled", 0, 0, 0, &[], 0, 0));
+            reports.push(source_report_json(
+                source,
+                "disabled",
+                SourceScanCounts::default(),
+                &[],
+            ));
             continue;
         }
         if crate::edition::source_type_blocked(&source.source_type) {
@@ -780,12 +792,8 @@ pub async fn scan_sources(state: State<'_, AppState>) -> Result<serde_json::Valu
             reports.push(source_report_json(
                 source,
                 "store_edition_excluded",
-                0,
-                0,
-                0,
+                SourceScanCounts::default(),
                 &[],
-                0,
-                0,
             ));
             continue;
         }
@@ -817,12 +825,14 @@ pub async fn scan_sources(state: State<'_, AppState>) -> Result<serde_json::Valu
                     } else {
                         "partial"
                     },
-                    report.found,
-                    report.added,
-                    report.updated,
+                    SourceScanCounts {
+                        found: report.found,
+                        added: report.added,
+                        updated: report.updated,
+                        missing_purged: report.missing_purged,
+                        missing_kept: report.missing_kept,
+                    },
                     &report.errors,
-                    report.missing_purged,
-                    report.missing_kept,
                 ));
             }
             Err(error) => {
@@ -831,12 +841,8 @@ pub async fn scan_sources(state: State<'_, AppState>) -> Result<serde_json::Valu
                 reports.push(source_report_json(
                     source,
                     "failed",
-                    0,
-                    0,
-                    0,
+                    SourceScanCounts::default(),
                     &[error],
-                    0,
-                    0,
                 ));
             }
         }

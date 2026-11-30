@@ -566,7 +566,9 @@ mod tests {
     };
     use std::collections::HashSet;
     use std::process::Command;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    #[cfg(unix)]
+    use std::time::Instant;
 
     /// Minimal PE header: MZ stub pointing at a PE signature, with the
     /// subsystem field set as requested.

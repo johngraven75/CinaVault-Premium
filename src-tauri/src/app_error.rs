@@ -165,9 +165,9 @@ mod tests {
         let root = scratch("inside");
         let file = root.join("movie.mkv");
         fs::write(&file, b"x").expect("write file");
-        assert!(confine_to_roots(&file, &[root.clone()]).is_ok());
+        assert!(confine_to_roots(&file, std::slice::from_ref(&root)).is_ok());
         let new_file = root.join("quarantine-copy.mkv");
-        assert!(confine_to_roots(&new_file, &[root.clone()]).is_ok());
+        assert!(confine_to_roots(&new_file, std::slice::from_ref(&root)).is_ok());
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -178,7 +178,7 @@ mod tests {
         let outside = other.join("secret.txt");
         fs::write(&outside, b"x").expect("write file");
         assert!(matches!(
-            confine_to_roots(&outside, &[root.clone()]),
+            confine_to_roots(&outside, std::slice::from_ref(&root)),
             Err(AppError::PathNotAllowed(_))
         ));
         let traversal = root
@@ -186,12 +186,12 @@ mod tests {
             .join(other.file_name().expect("name"))
             .join("secret.txt");
         assert!(matches!(
-            confine_to_roots(&traversal, &[root.clone()]),
+            confine_to_roots(&traversal, std::slice::from_ref(&root)),
             Err(AppError::PathNotAllowed(_))
         ));
         let missing_traversal = root.join("..").join("not-created.txt");
         assert!(matches!(
-            confine_to_roots(&missing_traversal, &[root.clone()]),
+            confine_to_roots(&missing_traversal, std::slice::from_ref(&root)),
             Err(AppError::PathNotAllowed(_))
         ));
         let _ = fs::remove_dir_all(&root);

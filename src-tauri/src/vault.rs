@@ -88,18 +88,10 @@ const KDF_T_COST: u32 = 2;
 const KDF_P_COST: u32 = 1;
 
 /// In-memory vault session. The key is zeroized when cleared or dropped.
+#[derive(Default)]
 pub struct VaultSession {
     pub unlocked: bool,
     pub key: Option<Zeroizing<[u8; 32]>>,
-}
-
-impl Default for VaultSession {
-    fn default() -> Self {
-        Self {
-            unlocked: false,
-            key: None,
-        }
-    }
 }
 
 impl VaultSession {

@@ -1842,15 +1842,14 @@ pub(crate) enum AdultItemOutcome {
 /// The keyed adult providers that have a key and are switched on, plus the
 /// enabled keyless extra-adult providers. Shared by the gather and the
 /// post-scan adult pass so both query the same provider set.
+/// Keyed adult provider keys plus the enabled keyless extra-adult
+/// providers. Aliased so the return type stays under clippy's complexity
+/// limit.
+pub(crate) type AdultProviderDeps = (HashMap<String, String>, HashMap<String, String>);
+
 pub(crate) fn load_adult_provider_deps(
     db: &crate::db::Database,
-) -> Result<
-    (
-        HashMap<String, String>,
-        HashMap<String, String>,
-    ),
-    String,
-> {
+) -> Result<AdultProviderDeps, String> {
     let mut provider_keys = load_provider_keys(db)?;
     provider_keys.retain(|provider, _| {
         crate::metadata_ext::is_adult_provider_enabled(db, provider).unwrap_or(false)

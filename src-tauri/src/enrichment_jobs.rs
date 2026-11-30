@@ -496,8 +496,10 @@ mod tests {
 
     #[test]
     fn timeout_bounds_are_ordered_provider_then_item_then_job() {
-        assert!(PROVIDER_TIMEOUT_SECS < ITEM_TIMEOUT_SECS);
-        assert!(ITEM_TIMEOUT_SECS < JOB_TIMEOUT_SECS);
+        const {
+            assert!(PROVIDER_TIMEOUT_SECS < ITEM_TIMEOUT_SECS);
+            assert!(ITEM_TIMEOUT_SECS < JOB_TIMEOUT_SECS);
+        }
         assert_eq!(MAX_QUERY_CANDIDATES_PER_ITEM, 2);
     }
 
