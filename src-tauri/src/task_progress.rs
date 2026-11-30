@@ -46,7 +46,11 @@ impl MetadataTaskGuard {
         }
     }
 
-    pub fn update(&mut self, current: usize, message: impl Into<String>) {
+    /// Reports progress from any task: the method only touches the global
+    /// progress state behind its own lock, so `&self` is sufficient and
+    /// concurrent enrichment workers can report through a shared guard
+    /// (F1) without taking `&mut` access to it.
+    pub fn update(&self, current: usize, message: impl Into<String>) {
         let mut progress = lock_progress();
         if progress.task != self.task || !progress.active {
             return;
@@ -165,7 +169,7 @@ mod tests {
     #[test]
     fn progress_percent_is_capped_while_active_and_reaches_100_when_finished() {
         reset_metadata_task_progress_for_test();
-        let mut guard =
+        let guard =
             MetadataTaskGuard::start("adult_metadata", "Adult Metadata Gather", 4, "Starting");
 
         guard.update(2, "Scanning media");

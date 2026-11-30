@@ -18,6 +18,11 @@ static SCANNING: AtomicBool = AtomicBool::new(false);
 static SCAN_TOTAL: AtomicU64 = AtomicU64::new(0);
 static SCAN_CURRENT: AtomicU64 = AtomicU64::new(0);
 static CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
+
+/// F5: files per scanner transaction chunk (`BEGIN IMMEDIATE` / `COMMIT`).
+/// The DB lock is held for one chunk only, so the UI still interleaves
+/// between chunks.
+const SCAN_TX_CHUNK: usize = 500;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -71,9 +76,10 @@ impl ScanOptions {
 }
 
 /// What the scanner already knows about a file it has indexed before.
+/// (No row id: the upsert returns it directly, so the rescan never reads
+/// it back — F5.)
 #[derive(Debug, Default)]
 struct ExistingRow {
-    id: i64,
     title: String,
     poster_path: Option<String>,
     /// Verified by the user, or filled by a metadata lookup: a rescan keeps
@@ -545,127 +551,147 @@ fn scan_directory(
         ..Default::default()
     };
 
-    for (index, (file_path, media_type, file_size)) in collection.files.iter().enumerate() {
+    // F5: files are written in chunks of SCAN_TX_CHUNK inside one
+    // `BEGIN IMMEDIATE` / `COMMIT` transaction per chunk, with the DB lock
+    // held for the chunk only, so the UI still interleaves between chunks.
+    // Per-file autocommit (3–4 statements per file, each its own
+    // transaction) was the chatter; batching also makes the scan far
+    // cheaper on slow or networked DB locations.
+    let mut index = 0usize;
+    for chunk in collection.files.chunks(SCAN_TX_CHUNK) {
         if CANCEL_FLAG.load(Ordering::Relaxed) {
             break;
         }
-        SCAN_CURRENT.store(index as u64 + 1, Ordering::Relaxed);
-
-        let sidecar = sidecar_poster_path_for_video(Path::new(file_path))
-            .map(|path| path.to_string_lossy().to_string());
-        let existing = {
-            let db = state.db.lock().map_err(|error| error.to_string())?;
-            db.conn
-                .query_row(
-                    "SELECT id, title, poster_path,
-                            COALESCE(verified, 0) = 1
-                            OR trim(COALESCE(overview, '')) <> ''
-                            OR trim(COALESCE(tmdb_id, '')) <> ''
-                            OR trim(COALESCE(imdb_id, '')) <> ''
-                     FROM media_items WHERE file_path = ?1",
-                    rusqlite::params![file_path],
-                    |row| {
-                        Ok(ExistingRow {
-                            id: row.get(0)?,
-                            title: row.get(1)?,
-                            poster_path: row.get(2)?,
-                            curated: row.get(3)?,
-                        })
-                    },
-                )
-                .optional()
-                .map_err(|error| error.to_string())?
-        };
-        let poster_path = if existing
-            .as_ref()
-            .and_then(|row| row.poster_path.as_deref())
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .is_some()
-        {
-            None
-        } else {
-            sidecar
-        };
-        let retry_metadata = existing
-            .as_ref()
-            .is_some_and(|row| needs_metadata_retry(row, poster_path.is_some()));
-
-        let mut item = MediaItem {
-            id: None,
-            title: title_from_filename(Path::new(file_path)),
-            file_path: file_path.clone(),
-            media_type: scanned_media_type(source, file_path, media_type),
-            year: None,
-            rating: None,
-            overview: None,
-            poster_path,
-            backdrop_path: None,
-            genre: None,
-            duration: None,
-            file_size: Some(*file_size as i64),
-            resolution: None,
-            codec: None,
-            verified: false,
-            watched: false,
-            favorite: false,
-            date_added: now.clone(),
-            last_played: None,
-            tmdb_id: None,
-            imdb_id: None,
-            source_id: source.id,
-        };
-        if options.smart_match {
-            let (title, media_type, year) =
-                scanned_identity(Path::new(file_path), &item.media_type);
-            item.title = title;
-            item.media_type = media_type;
-            item.year = year;
-        }
-        if let Some(row) = existing
-            .as_ref()
-            .filter(|row| row.curated && !row.title.trim().is_empty())
-        {
-            item.title = row.title.clone();
-        }
-
         let db = state.db.lock().map_err(|error| error.to_string())?;
-        let row_id = match db.upsert_scanned_media_item_data(&item) {
-            Ok(true) => {
-                report.added += 1;
-                let id = db
+        db.conn
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(|error| error.to_string())?;
+        let chunk_result = (|| -> Result<(), String> {
+            for (file_path, media_type, file_size) in chunk {
+                if CANCEL_FLAG.load(Ordering::Relaxed) {
+                    break;
+                }
+                SCAN_CURRENT.store(index as u64 + 1, Ordering::Relaxed);
+                index += 1;
+
+                let sidecar = sidecar_poster_path_for_video(Path::new(file_path))
+                    .map(|path| path.to_string_lossy().to_string());
+                let existing = db
                     .conn
                     .query_row(
-                        "SELECT id FROM media_items WHERE file_path = ?1",
+                        "SELECT title, poster_path,
+                                COALESCE(verified, 0) = 1
+                                OR trim(COALESCE(overview, '')) <> ''
+                                OR trim(COALESCE(tmdb_id, '')) <> ''
+                                OR trim(COALESCE(imdb_id, '')) <> ''
+                         FROM media_items WHERE file_path = ?1",
                         rusqlite::params![file_path],
-                        |row| row.get::<_, i64>(0),
+                        |row| {
+                            Ok(ExistingRow {
+                                title: row.get(0)?,
+                                poster_path: row.get(1)?,
+                                curated: row.get(2)?,
+                            })
+                        },
                     )
-                    .ok();
-                report.added_ids.extend(id);
-                id
-            }
-            Ok(false) => {
-                report.updated += 1;
-                let id = existing.as_ref().map(|row| row.id);
-                if retry_metadata {
-                    report.retry_ids.extend(id);
+                    .optional()
+                    .map_err(|error| error.to_string())?;
+                let poster_path = if existing
+                    .as_ref()
+                    .and_then(|row| row.poster_path.as_deref())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .is_some()
+                {
+                    None
+                } else {
+                    sidecar
+                };
+                let retry_metadata = existing
+                    .as_ref()
+                    .is_some_and(|row| needs_metadata_retry(row, poster_path.is_some()));
+
+                let mut item = MediaItem {
+                    id: None,
+                    title: title_from_filename(Path::new(file_path)),
+                    file_path: file_path.clone(),
+                    media_type: scanned_media_type(source, file_path, media_type),
+                    year: None,
+                    rating: None,
+                    overview: None,
+                    poster_path,
+                    backdrop_path: None,
+                    genre: None,
+                    duration: None,
+                    file_size: Some(*file_size as i64),
+                    resolution: None,
+                    codec: None,
+                    verified: false,
+                    watched: false,
+                    favorite: false,
+                    date_added: now.clone(),
+                    last_played: None,
+                    tmdb_id: None,
+                    imdb_id: None,
+                    source_id: source.id,
+                };
+                if options.smart_match {
+                    let (title, media_type, year) =
+                        scanned_identity(Path::new(file_path), &item.media_type);
+                    item.title = title;
+                    item.media_type = media_type;
+                    item.year = year;
                 }
-                id
+                if let Some(row) = existing
+                    .as_ref()
+                    .filter(|row| row.curated && !row.title.trim().is_empty())
+                {
+                    item.title = row.title.clone();
+                }
+
+                // F5: the upsert returns the row id directly
+                // (`last_insert_rowid` on insert), so no re-SELECT is needed.
+                let row_id = match db.upsert_scanned_media_item_data(&item) {
+                    Ok((true, id)) => {
+                        report.added += 1;
+                        report.added_ids.extend(id);
+                        id
+                    }
+                    Ok((false, id)) => {
+                        report.updated += 1;
+                        if retry_metadata {
+                            report.retry_ids.extend(id);
+                        }
+                        id
+                    }
+                    Err(error) => {
+                        report
+                            .errors
+                            .push(format!("library upsert failed for {file_path}: {error}"));
+                        None
+                    }
+                };
+                if let (true, Some(id)) = (options.nfo_import, row_id) {
+                    match crate::nfo::import_for_item(&db, id, Path::new(file_path)) {
+                        Ok(applied) if applied.nfo_found => report.nfo_applied += 1,
+                        Ok(_) => {}
+                        Err(error) => report
+                            .errors
+                            .push(format!("nfo import for {file_path}: {error}")),
+                    }
+                }
+            }
+            Ok(())
+        })();
+        match chunk_result {
+            Ok(()) => {
+                db.conn
+                    .execute_batch("COMMIT")
+                    .map_err(|error| error.to_string())?;
             }
             Err(error) => {
-                report
-                    .errors
-                    .push(format!("library upsert failed for {file_path}: {error}"));
-                None
-            }
-        };
-        if let (true, Some(id)) = (options.nfo_import, row_id) {
-            match crate::nfo::import_for_item(&db, id, Path::new(file_path)) {
-                Ok(applied) if applied.nfo_found => report.nfo_applied += 1,
-                Ok(_) => {}
-                Err(error) => report
-                    .errors
-                    .push(format!("nfo import for {file_path}: {error}")),
+                let _ = db.conn.execute_batch("ROLLBACK");
+                return Err(error);
             }
         }
     }
@@ -938,6 +964,16 @@ pub fn cancel_scan() -> Result<(), String> {
     Ok(())
 }
 
+/// Outcome of one ffprobe probe in `apply_embedded_titles` (F4).
+enum ProbeOutcome {
+    /// File no longer on disk.
+    Missing,
+    /// No embedded title, or it matches the stored title.
+    Unchanged,
+    /// A new non-empty title to write.
+    Changed(i64, String),
+}
+
 #[tauri::command]
 pub async fn apply_embedded_titles(
     state: State<'_, AppState>,
@@ -953,32 +989,86 @@ pub async fn apply_embedded_titles(
             .map_err(|error| error.to_string())?;
         rows.filter_map(Result::ok).collect()
     };
+    let checked = rows.len() as u64;
 
-    let mut checked = 0u64;
+    // F4: ffprobe is a blocking subprocess per file — probe concurrently
+    // (bounded), one `spawn_blocking` task per row; the DB writes below
+    // stay sequential in a single transaction. Semantics unchanged: only
+    // rows with a non-empty embedded title different from the stored title
+    // are updated. (The optional extra — skipping rows whose title already
+    // differs from the raw filename — changes semantics and needs a user
+    // decision, so it is deliberately not done here.)
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
+        crate::enrichment::ENRICHMENT_CONCURRENCY,
+    ));
+    let mut tasks = tokio::task::JoinSet::new();
+    for (id, file_path, current_title) in rows {
+        let semaphore = semaphore.clone();
+        tasks.spawn(async move {
+            let _permit = semaphore
+                .acquire_owned()
+                .await
+                .map_err(|error| error.to_string())?;
+            let outcome = tokio::task::spawn_blocking(move || {
+                if !Path::new(&file_path).exists() {
+                    return ProbeOutcome::Missing;
+                }
+                match extract_embedded_title(&file_path) {
+                    Some(title)
+                        if !title.trim().is_empty()
+                            && !title.eq_ignore_ascii_case(&current_title) =>
+                    {
+                        ProbeOutcome::Changed(id, title)
+                    }
+                    _ => ProbeOutcome::Unchanged,
+                }
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+            Ok::<_, String>(outcome)
+        });
+    }
     let mut updated = 0u64;
     let mut missing_files = 0u64;
-
-    for (id, file_path, current_title) in rows {
-        checked += 1;
-        if !Path::new(&file_path).exists() {
-            missing_files += 1;
-            continue;
+    let mut changed: Vec<(i64, String)> = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok(outcome)) => match outcome {
+                ProbeOutcome::Missing => missing_files += 1,
+                ProbeOutcome::Changed(id, title) => changed.push((id, title)),
+                ProbeOutcome::Unchanged => {}
+            },
+            Ok(Err(error)) => return Err(error),
+            Err(error) => return Err(format!("embedded title task failed: {error}")),
         }
-        let Some(title) = extract_embedded_title(&file_path) else {
-            continue;
-        };
-        if title.trim().is_empty() || title.eq_ignore_ascii_case(&current_title) {
-            continue;
-        }
+    }
 
+    if !changed.is_empty() {
         let db = state.db.lock().map_err(|error| error.to_string())?;
         db.conn
-            .execute(
-                "UPDATE media_items SET title = ?1 WHERE id = ?2",
-                rusqlite::params![title, id],
-            )
+            .execute_batch("BEGIN IMMEDIATE")
             .map_err(|error| error.to_string())?;
-        updated += 1;
+        let write_result = (|| -> Result<(), rusqlite::Error> {
+            let mut stmt = db
+                .conn
+                .prepare("UPDATE media_items SET title = ?1 WHERE id = ?2")?;
+            for (id, title) in &changed {
+                stmt.execute(rusqlite::params![title, id])?;
+            }
+            Ok(())
+        })();
+        match write_result {
+            Ok(()) => {
+                db.conn
+                    .execute_batch("COMMIT")
+                    .map_err(|error| error.to_string())?;
+                updated = changed.len() as u64;
+            }
+            Err(error) => {
+                let _ = db.conn.execute_batch("ROLLBACK");
+                return Err(error.to_string());
+            }
+        }
     }
 
     Ok(serde_json::json!({
@@ -1029,7 +1119,6 @@ mod tests {
     #[test]
     fn rescans_retry_rows_that_never_got_metadata() {
         let row = |poster: Option<&str>, curated: bool| ExistingRow {
-            id: 1,
             title: "Heat".to_string(),
             poster_path: poster.map(str::to_string),
             curated,

@@ -105,6 +105,27 @@ function resolveMediaImageSrc(path?: string | null): string | undefined {
   }
 }
 
+// F7: bounded in-memory cache of resolved poster data URLs. Every mounted
+// card used to re-fetch its poster through `get_poster_data_url` (full file
+// read + base64 per poster, one IPC call per card), so remounts and tab
+// switches re-fetched everything. Module-level so it survives remounts.
+// Bounded at 200 entries (FIFO eviction on insert); data URLs are large,
+// so the cap also bounds memory. Failures are never cached.
+const POSTER_DATA_URL_CACHE_LIMIT = 200;
+const posterDataUrlCache = new Map<string, string>();
+
+function cachePosterDataUrl(path: string, dataUrl: string): void {
+  if (posterDataUrlCache.has(path)) {
+    posterDataUrlCache.delete(path);
+  }
+  posterDataUrlCache.set(path, dataUrl);
+  while (posterDataUrlCache.size > POSTER_DATA_URL_CACHE_LIMIT) {
+    const oldest = posterDataUrlCache.keys().next().value;
+    if (oldest === undefined) break;
+    posterDataUrlCache.delete(oldest);
+  }
+}
+
 function MediaPosterImage({
   path,
   alt,
@@ -129,9 +150,14 @@ function MediaPosterImage({
       setImageSrc(directSrc);
       return () => { active = false; };
     }
+    const cached = posterDataUrlCache.get(path);
+    if (cached !== undefined) {
+      setImageSrc(cached);
+      return () => { active = false; };
+    }
     setImageSrc(undefined);
     void invoke<string>("get_poster_data_url", { path })
-      .then((value) => { if (active) setImageSrc(value); })
+      .then((value) => { if (active) { cachePosterDataUrl(path, value); setImageSrc(value); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [path, directSrc]);

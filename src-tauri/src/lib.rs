@@ -106,7 +106,7 @@ use base64::Engine;
 use db::Database;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{AppHandle, Manager};
 
 pub struct AppState {
     pub db: Mutex<Database>,
@@ -572,6 +572,7 @@ fn get_poster_data_url(state: tauri::State<AppState>, path: String) -> Result<St
 
 #[tauri::command]
 async fn convert_entire_library_to_adult(
+    app: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     edition::ensure_adult_allowed()?;
@@ -590,7 +591,7 @@ async fn convert_entire_library_to_adult(
                 .to_string(),
         );
     }
-    let enrichment = enrichment::gather_adult_metadata_work(state).await?;
+    let enrichment = enrichment::gather_adult_metadata_work(app).await?;
     Ok(serde_json::json!({
         "type": "entire_library_adult_conversion",
         "status": "success",
