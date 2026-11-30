@@ -749,7 +749,7 @@ pub async fn vpn_install_wireguard(
 ) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "windows")]
     {
-        return vpn_install_wireguard_windows(app, force).await;
+        vpn_install_wireguard_windows(app, force).await
     }
     #[cfg(not(target_os = "windows"))]
     {
