@@ -325,7 +325,7 @@ impl Database {
             ("glassmorphism", "true"),
             ("starfield_header", "true"),
             ("offline_mode", "false"),
-            ("ai_model", "Qwen/Qwen3-4B-Instruct-2507"),
+            ("ai_model", "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2"),
             ("hf_token", ""),
             ("synology_connection", ""),
             ("wd_mycloud_connection", ""),
@@ -350,6 +350,16 @@ impl Database {
             params![
                 "Qwen/Qwen3-4B-Instruct-2507",
                 "mistralai/Mistral-7B-Instruct-v0.3"
+            ],
+        )?;
+        // AI fix: move installs still on the previous default to the new
+        // uncensored agent default. Runs after the migration above, so
+        // Mistral-era installs land on the new default too.
+        self.conn.execute(
+            "UPDATE settings SET value = ?1 WHERE key = 'ai_model' AND value = ?2",
+            params![
+                "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2",
+                "Qwen/Qwen3-4B-Instruct-2507"
             ],
         )?;
 
