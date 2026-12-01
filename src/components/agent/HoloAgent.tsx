@@ -3,9 +3,13 @@
 // Claude (agent_chat in ai_agent.rs): it reads the library, looks at posters
 // and attached images, runs diagnostics, and offers buttons for anything that
 // changes the library. Without a key, prompts go to the ai_query command,
-// which routes them to diagnostics, source checks, library automation or the
-// configured Hugging Face model, and attached images go to the free vision
-// skill (local CLIP, plus Qwen3-VL when a Hugging Face token is set).
+// which routes them to diagnostics, source checks, library automation or
+// the chat inference — and chat inference is local-first: a free,
+// open-weight, uncensored vision + thinking model served by Ollama on
+// this PC (services/localAi.ts), downloaded automatically on first use.
+// The Hugging Face router remains as the fallback for explicit model
+// choices, and attached images are answered by the local vision-language
+// model when it is ready, or by the free bundled CLIP vision otherwise.
 // Answers are typed out while the head speaks, and can be read aloud with the
 // system voice. When the user has given the agent their own photo
 // (PortraitSetup), the head is that photo, animated locally.
@@ -43,6 +47,17 @@ import {
 import type { AgentAction, AgentImageInput, AgentStatus } from "../../services/agentBrain";
 import { getAgentAvatar, type AgentAvatar } from "../../services/agentAvatarStore";
 import { seeImage } from "../../services/agentVision";
+import {
+  OLLAMA_INSTALL_MESSAGE,
+  cancelLocalAiPull,
+  ensureLocalAiReady,
+  formatPullProgress,
+  getLocalAiStatus,
+  isLocalModelMissing,
+  isOllamaUnavailable,
+  localAiGate,
+  pullLocalAiModel,
+} from "../../services/localAi";
 import { TimeoutError, withTimeout } from "../../services/timeout";
 
 /** ask() never waits forever: the agent answers, fails fast, or is cancelled. */
@@ -90,7 +105,7 @@ interface Attachment {
 
 const VOICE_KEY = "cinavault.agent.voice";
 const STEP_MS = 60;
-const GREETING = "Hi, I'm your CinaVault agent. Ask me to check your sources, providers or network.";
+const GREETING = "Hi, I'm your CinaVault agent. I run on a free local AI model on this PC — ask me to check your sources, providers or network, or ask me anything else.";
 const MOOD_LABEL = {
   idle: "Ready",
   listening: "Listening",
@@ -253,22 +268,79 @@ export default function HoloAgent() {
         speak(reply.text, reply.actions);
       } else if (image) {
         setActivity("Looking at the image…");
-        const seen = await withTimeout(seeImage(image.preview, clean), ASK_TIMEOUT_MS, ASK_TIMEOUT_MESSAGE);
-        setActivity(null);
-        if (session.current !== asked) return;
-        dispatch({ type: "answer" });
-        speak(seen);
+        // The local vision-language model answers image questions when
+        // it is ready. Otherwise the bundled CLIP vision describes the
+        // image, as before — an image question never forces the 6.1 GB
+        // model download on its own.
+        let answered = false;
+        const localStatus = await getLocalAiStatus().catch(() => null);
+        if (localAiGate(localStatus) === "ready") {
+          const result = await withTimeout(
+            invoke<unknown>("ai_inference", {
+              input: clean || "What is in this image?",
+              imageUrl: image.preview,
+            }),
+            ASK_TIMEOUT_MS,
+            ASK_TIMEOUT_MESSAGE,
+          ).catch(() => null);
+          if (session.current !== asked) return;
+          if (
+            result &&
+            !isLocalModelMissing(result) &&
+            !isOllamaUnavailable(result) &&
+            !isRouterAuthError(result)
+          ) {
+            setActivity(null);
+            dispatch({ type: "answer" });
+            speak(summarizeAgentResult(result));
+            answered = true;
+          }
+        }
+        if (!answered) {
+          const seen = await withTimeout(seeImage(image.preview, clean), ASK_TIMEOUT_MS, ASK_TIMEOUT_MESSAGE);
+          setActivity(null);
+          if (session.current !== asked) return;
+          dispatch({ type: "answer" });
+          speak(seen);
+        }
       } else {
-        const result = await withTimeout(
+        // Local-first: make sure the free local model is ready before
+        // asking. First use downloads it automatically — progress on the
+        // activity line, Cancel stops it, asking again resumes it. When
+        // Ollama is missing and there is no fallback credential, say
+        // exactly what is needed instead of asking into the void.
+        const gate = await ensureLocalAiReady((text) => setActivity(text));
+        if (session.current !== asked) return;
+        if (gate === "needs-ollama") {
+          setActivity(null);
+          dispatch({ type: "answer" });
+          speak(OLLAMA_INSTALL_MESSAGE);
+          return;
+        }
+        let result = await withTimeout(
           invoke<unknown>("ai_query", { prompt: clean }),
           ASK_TIMEOUT_MS,
           ASK_TIMEOUT_MESSAGE,
         );
+        // A race (Ollama quit or the model was removed after the status
+        // check) can still land here: download now and ask once more.
+        if (isLocalModelMissing(result)) {
+          await pullLocalAiModel((event) => setActivity(formatPullProgress(event)));
+          if (session.current !== asked) return;
+          result = await withTimeout(
+            invoke<unknown>("ai_query", { prompt: clean }),
+            ASK_TIMEOUT_MS,
+            ASK_TIMEOUT_MESSAGE,
+          );
+        }
+        setActivity(null);
         if (session.current !== asked) return;
         dispatch({ type: "answer" });
         // A router 401/402/404 means the HF token/credits step is missing —
         // say so in plain words instead of speaking the raw error body.
-        if (isRouterAuthError(result)) {
+        if (isOllamaUnavailable(result)) {
+          speak(OLLAMA_INSTALL_MESSAGE);
+        } else if (isRouterAuthError(result)) {
           speak(HF_ENABLEMENT_MESSAGE);
         } else {
           speak(summarizeAgentResult(result));
@@ -294,6 +366,9 @@ export default function HoloAgent() {
     // when its await eventually settles; the reset returns the mood to idle,
     // which re-enables the input, the Send button and the quick prompts.
     session.current += 1;
+    // If the first-use model download is running, stop it too. Ollama
+    // keeps the layers it already fetched, so the next ask resumes it.
+    void cancelLocalAiPull().catch(() => {});
     stopSpeaking();
     setActivity(null);
     dispatch({ type: "reset" });
