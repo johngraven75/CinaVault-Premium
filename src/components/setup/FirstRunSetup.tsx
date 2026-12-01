@@ -34,15 +34,17 @@ import {
   initialKeyState,
   interpretTestResult,
   isLastStep,
+  isVaultBlockingSetup,
   nextStep,
   previousStep,
-  shouldShowFirstRunSetup,
+  shouldOpenFirstRunSetup,
   stepIndex,
   validateApiKeyInput,
   type FirstRunStep,
   type ProviderKeyState,
   type SetupProvider,
 } from "../../services/firstRunSetup";
+import type { VaultStatus } from "../../services/vault";
 import {
   ADULT_KEYLESS_PROVIDERS,
   ADULT_SETUP_PROVIDERS,
@@ -95,16 +97,32 @@ export default function FirstRunSetup(): JSX.Element {
   const [finishing, setFinishing] = useState(false);
   const saveTimers = useRef<Record<string, number>>({});
 
-  // Boot check: show once until the setting says complete.
+  // Boot check: show once until the setting says complete. The vault is
+  // consulted first: while it is not set up or still locked, the backend
+  // database is a throwaway in-memory placeholder, so a completion flag
+  // or API key saved from the wizard would be discarded at unlock. The
+  // app reloads after unlock, which re-runs this check against the real
+  // database.
   useEffect(() => {
     let active = true;
-    invoke<string | null>("get_setting", { key: FIRST_RUN_SETTING_KEY })
-      .then((value) => {
-        if (active && shouldShowFirstRunSetup(value)) setOpen(true);
-      })
-      .catch(() => {
+    void (async () => {
+      let vault: VaultStatus | null = null;
+      try {
+        vault = await invoke<VaultStatus>("vault_status");
+      } catch {
+        // No vault back end (e.g. plain browser preview): never blocks.
+        vault = null;
+      }
+      if (!active || isVaultBlockingSetup(vault)) return;
+      try {
+        const value = await invoke<string | null>("get_setting", {
+          key: FIRST_RUN_SETTING_KEY,
+        });
+        if (active && shouldOpenFirstRunSetup(vault, value)) setOpen(true);
+      } catch {
         // No settings back end (e.g. plain browser preview): never nag.
-      });
+      }
+    })();
     const reopen = () => {
       setStep("welcome");
       setDirection(1);
@@ -562,7 +580,9 @@ function VisionStep(): JSX.Element {
       <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-cv-subtext">
         Poster and film identification runs locally with a free, bundled vision
         model. Nothing to set up — no account, no API key, and your media never
-        leaves this computer.
+        leaves this computer. The chat agent also runs locally on a free
+        open-weight model through Ollama: the first time you ask it something,
+        CinaVault downloads that model automatically (about 6.1 GB, one time).
       </p>
       <div className="mx-auto mt-5 grid max-w-lg gap-2 text-left">
         {[
