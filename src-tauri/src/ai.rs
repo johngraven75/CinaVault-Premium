@@ -8,13 +8,17 @@ use std::path::Path;
 use std::process::Command;
 use tauri::{AppHandle, State};
 
-// Uncensored agent default: abliterated Qwen2.5-7B — quick and responsive
-// for an agent default, and it does not refuse adult metadata/poster work
-// the way aligned models can.
-// NOTE: the router still needs a token plus purchased credits or PRO — free
-// HF accounts get $0 monthly Inference Providers credits — so the chat path
-// fails fast with the exact enablement step (see router_error_message)
-// instead of hanging. Only the local CLIP vision path works with no token.
+// Uncensored agent default for the Hugging Face router path: abliterated
+// Qwen2.5-7B — quick and responsive for an agent default, and it does not
+// refuse adult metadata/poster work the way aligned models can.
+// NOTE: the router still needs a token plus purchased credits or PRO —
+// free HF accounts get $0 monthly Inference Providers credits — so that
+// path fails fast with the exact enablement step (see
+// router_error_message) instead of hanging. The DEFAULT chat path no
+// longer needs any of it: ai_inference routes model-less calls to the
+// free local Ollama provider first (see local_ai.rs), and the router is
+// the fallback for explicit model choices or when Ollama is absent and a
+// token exists.
 const DEFAULT_MODEL: &str = "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2";
 const ROUTING_MODEL: &str = "katanemo/Arch-Router-1.5B:hf-inference";
 const HF_BASE_URL: &str = "https://router.huggingface.co/v1/chat/completions";
@@ -379,11 +383,52 @@ pub async fn ai_inference(
             .or_else(cached_hf_token)
     };
 
+    let caller_named_model = model.is_some();
     let model_id = model.unwrap_or_else(|| {
         let db = state.db.lock().ok();
         db.and_then(|d| d.get_setting_data("ai_model").ok().flatten())
             .unwrap_or_else(|| DEFAULT_MODEL.to_string())
     });
+
+    // Local-first routing: a call that did not name a model (the HoloAgent
+    // chat via ai_query) runs on the free local Ollama model whenever it
+    // is ready — no account, no key, no credits. Calls that named a model
+    // keep going to the router they named, and so does a chat call when
+    // the user picked a non-default HF model in the HF Models tab and has
+    // a token to run it with.
+    if !caller_named_model {
+        let user_picked_hf = token.is_some() && model_id != DEFAULT_MODEL;
+        if !user_picked_hf {
+            let probe = crate::local_ai::probe().await;
+            if probe.reachable && probe.model_installed {
+                return crate::local_ai::chat(&input, image_url.as_deref()).await;
+            }
+            if probe.reachable {
+                // Ollama is up but the model is not downloaded yet. The
+                // frontend turns this code into an automatic download with
+                // progress, then asks again.
+                return Ok(serde_json::json!({
+                    "status": "error",
+                    "code": "local_model_missing",
+                    "message": crate::local_ai::LOCAL_MODEL_MISSING_MESSAGE,
+                    "model": crate::local_ai::DEFAULT_LOCAL_MODEL,
+                    "provider": "local",
+                }));
+            }
+            if token.is_none() {
+                // No local provider and no cloud credential: say exactly
+                // what is needed instead of sending a doomed request.
+                return Ok(serde_json::json!({
+                    "status": "error",
+                    "code": "ollama_unavailable",
+                    "message": crate::local_ai::OLLAMA_UNAVAILABLE_MESSAGE,
+                    "model": crate::local_ai::DEFAULT_LOCAL_MODEL,
+                    "provider": "local",
+                }));
+            }
+            // Ollama absent but a token exists: fall through to the router.
+        }
+    }
 
     // Fail fast with the exact enablement step when there is no token: the
     // router requires an access token, so sending the request unauthenticated
@@ -1213,6 +1258,8 @@ pub fn get_ai_config(state: State<AppState>) -> Result<serde_json::Value, String
         "inference_url": HF_BASE_URL,
         "recommended_model": DEFAULT_MODEL,
         "routing_model": ROUTING_MODEL,
+        "local_model": crate::local_ai::DEFAULT_LOCAL_MODEL,
+        "local_provider": "ollama",
     }))
 }
 
