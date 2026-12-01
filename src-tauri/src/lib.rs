@@ -33,6 +33,7 @@ mod library_count;
 mod library_item_actions;
 mod library_metadata_policy;
 mod library_unify;
+mod local_ai;
 mod media_tools;
 mod media_vision;
 // Legacy module compiled without its #[tauri::command] attributes (see build.rs);
@@ -461,6 +462,9 @@ pub fn run() {
             ai::ensure_hf_token,
             ai::get_ai_config,
             ai::set_ai_model,
+            local_ai::local_ai_status,
+            local_ai::local_ai_pull,
+            local_ai::local_ai_pull_cancel,
             media_vision::media_vision_pending,
             media_vision::media_vision_save,
             media_vision::media_vision_get,
@@ -504,8 +508,16 @@ pub fn run() {
             vault_commands::vault_import_backup,
             vault_commands::vault_migrate,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running CinaVault Premium");
+        .build(tauri::generate_context!())
+        .expect("error while building CinaVault Premium")
+        .run(|app_handle, event| {
+            // Seal the vault on the way out: a normal quit must persist the
+            // session (settings, provider keys, library) into the sealed
+            // store, or the next launch unlocks an empty vault.
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                vault_commands::seal_vault_on_exit(app_handle);
+            }
+        });
 }
 
 #[tauri::command]
