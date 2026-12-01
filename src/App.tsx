@@ -43,8 +43,13 @@ import {
 } from "./utils/pageWheelScroll";
 import { AI_MEDIA_AGENT_ENABLED } from "./services/aiMediaAgent";
 import { startAiMediaAutopilot } from "./services/aiMediaAutopilot";
-import { startPosterAutopilot } from "./services/aiPosterAutopilot";
-import { startVisionPass, summarizeVisionPass } from "./services/posterVisionPass";
+import { requestStopPosterAutopilot, startPosterAutopilot } from "./services/aiPosterAutopilot";
+import {
+  requestStopVisionPass,
+  startVisionPass,
+  summarizeVisionPass,
+} from "./services/posterVisionPass";
+import { yieldToUI } from "./services/timeout";
 import { getPreferredMediaServer } from "./services/serverProvider";
 import { getEnabledCinaVaultFeatures } from "./features/cinavaultFeatureSuite";
 import { isFeatureOn, syncFeatureSettingsFromBackend } from "./features/featureFlags";
@@ -257,6 +262,31 @@ async function saveAllSettingsToBackend(
   }
 }
 
+/**
+ * AI fix: defer work to true idle. `requestIdleCallback` fires when the
+ * main thread is idle, or at the latest after `timeoutMs` — so a boot pass
+ * still runs even on a busy machine, just never ahead of idle work. Falls
+ * back to a plain timer where the API is unavailable (older WebViews).
+ * Mirrors `scheduleWhenIdle` in aiMediaAutopilot, which is not exported.
+ */
+function scheduleWhenIdle(callback: () => void, timeoutMs: number): () => void {
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (
+      callback: () => void,
+      options?: { timeout: number },
+    ) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof idleWindow.requestIdleCallback === "function") {
+    const id = idleWindow.requestIdleCallback(callback, { timeout: timeoutMs });
+    return () => {
+      idleWindow.cancelIdleCallback?.(id);
+    };
+  }
+  const timer = window.setTimeout(callback, timeoutMs);
+  return () => window.clearTimeout(timer);
+}
+
 export default function App(): JSX.Element {
   const {
     activeTab,
@@ -398,22 +428,43 @@ export default function App(): JSX.Element {
   // Local AI vision: warm the bundled CLIP model once the UI is idle, then
   // check unverified posters and read new ones in the background. No user
   // input; a Hugging Face token only adds printed-text reading.
+  //
+  // AI fix: the two passes used to fire 8 s after launch and run chained on
+  // the main thread, freezing the UI in bursts. They now wait for true idle
+  // (30 s at the latest), yield between passes, and surface progress through
+  // the status messages. The effect cleanup is the stop: it cancels the
+  // deferred start and asks any running pass to stop at its next item
+  // boundary (requestStopPosterAutopilot / requestStopVisionPass).
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void startPosterAutopilot().then((result) => {
+    let cancelled = false;
+    const cancelIdle = scheduleWhenIdle(() => {
+      void (async () => {
+        if (cancelled) return;
+        addStatusMessage("AI vision is checking posters in the background…");
+        const result = await startPosterAutopilot();
+        if (cancelled) return;
         if (result && (result.verified.length > 0 || result.flagged.length > 0)) {
           addStatusMessage(
             `AI vision checked ${result.checked} posters: ${result.verified.length} confirmed, ${result.flagged.length} look mismatched.`,
           );
         }
-        // Then the vision skill tags posters that have no vision record yet.
-        return startVisionPass().then((vision) => {
-          const summary = vision && summarizeVisionPass(vision);
-          if (summary) addStatusMessage(summary);
-        });
-      });
-    }, 8000);
-    return () => window.clearTimeout(timer);
+        // Yield so the two main-thread passes never run back-to-back
+        // without letting the UI thread breathe.
+        await yieldToUI();
+        if (cancelled) return;
+        addStatusMessage("AI vision is tagging posters that have no vision record yet…");
+        const vision = await startVisionPass();
+        if (cancelled) return;
+        const summary = vision && summarizeVisionPass(vision);
+        if (summary) addStatusMessage(summary);
+      })();
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      cancelIdle();
+      requestStopPosterAutopilot();
+      requestStopVisionPass();
+    };
   }, [addStatusMessage]);
 
   useEffect(() => {

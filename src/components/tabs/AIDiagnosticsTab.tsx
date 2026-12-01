@@ -43,9 +43,17 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { IS_STORE_SAFE } from "../../config/edition";
+import { TimeoutError, withTimeout, yieldToUI } from "../../services/timeout";
 
-const DEFAULT_HF_MODEL = "katanemo/Arch-Router-1.5B:hf-inference";
+/** AI calls fail fast instead of hanging the tab: 45 s for a query/inference. */
+const AI_CALL_TIMEOUT_MS = 45_000;
+const AI_CALL_TIMEOUT_MESSAGE = "The AI took too long to answer — try again, or check your connection.";
+/** One bulk-post item gets its own budget; a stuck provider must not stall the batch. */
+const BULK_ITEM_TIMEOUT_MS = 30_000;
+
+const DEFAULT_HF_MODEL = "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2";
 const HF_FREE_MODELS = [
+  { id: "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2", name: "Qwen2.5 7B Instruct (Uncensored)", reasoning: true, note: "Uncensored agent default — will not refuse adult metadata work" },
   { id: "Qwen/Qwen3-4B-Instruct-2507", name: "Qwen3 4B Instruct", reasoning: true, note: "Fast structured library automation" },
   { id: "HuggingFaceTB/SmolLM3-3B", name: "SmolLM3 3B", reasoning: true, note: "Compact open reasoning model" },
   { id: "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B", name: "DeepSeek R1 Distill 7B", reasoning: true, note: "Deeper multi-step reasoning" },
@@ -304,6 +312,11 @@ export default function AIDiagnosticsTab() {
   // (unmount, or a newer job superseding an older one).
   const jobPollTokenRef = useRef(0);
   const jobResumeAttemptedRef = useRef(false);
+  // AI fix: the Stop button must actually stop the foreground work, not
+  // just ask the backend to stop. Set by stopAiAgent and read before every
+  // bulk-post item and after every awaited AI call (via aiRunTokenRef).
+  const stopBulkRef = useRef(false);
+  const aiRunTokenRef = useRef(0);
 
   const loadAiConfig = useCallback(async () => {
     try {
@@ -456,6 +469,16 @@ export default function AIDiagnosticsTab() {
   };
 
   const stopAiAgent = async () => {
+    // The backend stop (stop_ai_agent) aborts a running server-side job;
+    // the two flags below stop the foreground work too: the bulk-post loop
+    // checks stopBulkRef before every item, and runQuery/runInference drop
+    // a late result when aiRunTokenRef has moved on. Clear the processing
+    // flag at once so the buttons unblock immediately instead of waiting
+    // for the in-flight call to settle or time out; the stale run's own
+    // cleanup is token-guarded and will not clear a newer run's flag.
+    stopBulkRef.current = true;
+    aiRunTokenRef.current += 1;
+    setAiProcessing(false);
     try {
       await invoke("stop_ai_agent");
       addStatusMessage("AI agent stop requested; the current item will finish safely.");
@@ -538,8 +561,17 @@ export default function AIDiagnosticsTab() {
         return result;
       }
 
+      // A Stop pressed before this run started must not cancel it.
+      stopBulkRef.current = false;
       showStartingProgress(label, task, candidates.length);
       for (let index = 0; index < candidates.length; index += 1) {
+        // The Stop button must actually stop this loop: check before every
+        // item, not just between batches. A stopped run still reports the
+        // items it already posted.
+        if (stopBulkRef.current) {
+          result.stopped_reason = "Stopped by user";
+          break;
+        }
         const item = candidates[index];
         updateLocalProgress(
           label,
@@ -550,9 +582,13 @@ export default function AIDiagnosticsTab() {
         );
 
         try {
-          const check = await invoke<SingleItemMetadataCheckResult>(
-            "check_media_item_metadata",
-            { id: item.id },
+          const check = await withTimeout(
+            invoke<SingleItemMetadataCheckResult>(
+              "check_media_item_metadata",
+              { id: item.id },
+            ),
+            BULK_ITEM_TIMEOUT_MS,
+            `Timed out checking metadata for ${item.title || item.file_path || item.id}`,
           );
           result.items_scanned += 1;
           const changed = check.metadata_fields_updated || 0;
@@ -583,14 +619,17 @@ export default function AIDiagnosticsTab() {
           );
           result.provider_errors = trimProviderErrors(result.provider_errors);
         }
+        // Let the UI breathe between items so progress and Stop stay live.
+        await yieldToUI();
       }
 
       if (
+        !result.stopped_reason &&
         eligible.filter(itemNeedsMetadata).length > BULK_METADATA_BATCH_LIMIT
       ) {
         result.stopped_reason = `Batch limit reached; run again to continue remaining items`;
       }
-      if (result.failed > 0) {
+      if (result.failed > 0 || result.stopped_reason === "Stopped by user") {
         result.status = "partial";
       }
       return result;
@@ -725,6 +764,11 @@ export default function AIDiagnosticsTab() {
     const cleanPrompt = prompt.trim();
     if (!cleanPrompt) return;
 
+    // The Stop button bumps this token; a late result from a cancelled or
+    // timed-out call is dropped instead of overwriting the log, and a stale
+    // run's cleanup never clears a newer run's processing flag.
+    const runToken = aiRunTokenRef.current;
+
     const wantsBulkMetadata =
       /(gather metadata|enrich metadata|post metadata|attach posters|poster artwork|metadata posters)/i.test(
         cleanPrompt,
@@ -752,8 +796,10 @@ export default function AIDiagnosticsTab() {
         addStatusMessage(`${label} failed: ${e}`);
         showFinishedProgress(label, `${label} failed: ${e}`);
       } finally {
-        setAiProcessing(false);
-        setPrompt("");
+        if (aiRunTokenRef.current === runToken) {
+          setAiProcessing(false);
+          setPrompt("");
+        }
       }
       return;
     }
@@ -767,7 +813,11 @@ export default function AIDiagnosticsTab() {
       setAiProcessing(true);
       addStatusMessage(`Running: ${label}...`);
       try {
-        const started = await invoke<EnrichmentJobStart>("gather_adult_metadata");
+        const started = await withTimeout(
+          invoke<EnrichmentJobStart>("gather_adult_metadata"),
+          AI_CALL_TIMEOUT_MS,
+          AI_CALL_TIMEOUT_MESSAGE,
+        );
         // Issue 1: the invoke returns immediately with a job start now.
         // Do not hold the Query button (or the tab) hostage for the whole
         // gather; follow the job in the background instead. The finally
@@ -778,7 +828,8 @@ export default function AIDiagnosticsTab() {
         }
         await handleTrackedResult(label, cleanPrompt, started);
       } catch (e) {
-        const errResult = { status: "error", message: String(e) };
+        const message = e instanceof TimeoutError ? AI_CALL_TIMEOUT_MESSAGE : String(e);
+        const errResult = { status: "error", message };
         setAiResult(errResult);
         setHistory((prev) => [
           {
@@ -788,11 +839,13 @@ export default function AIDiagnosticsTab() {
           },
           ...prev.slice(0, 19),
         ]);
-        addStatusMessage(`${label} failed: ${e}`);
-        showFinishedProgress(label, `${label} failed: ${e}`);
+        addStatusMessage(`${label} failed: ${message}`);
+        showFinishedProgress(label, `${label} failed: ${message}`);
       } finally {
-        setAiProcessing(false);
-        setPrompt("");
+        if (aiRunTokenRef.current === runToken) {
+          setAiProcessing(false);
+          setPrompt("");
+        }
       }
       return;
     }
@@ -800,18 +853,22 @@ export default function AIDiagnosticsTab() {
     setAiProcessing(true);
     addStatusMessage(`AI processing: ${cleanPrompt.substring(0, 50)}...`);
     try {
-      const result = await invoke<any>("ai_query", { prompt: cleanPrompt });
-      // Issue 1: the adult route of ai_query now returns a job start
-      // instead of awaiting the whole gather. Release the buttons and
-      // follow the job in the background; other routes return final
-      // results as before and fall through unchanged.
+      const result = await withTimeout(
+        invoke<any>("ai_query", { prompt: cleanPrompt }),
+        AI_CALL_TIMEOUT_MS,
+        AI_CALL_TIMEOUT_MESSAGE,
+      );
+      if (aiRunTokenRef.current !== runToken) return;
+      // Issue 1: ai_query now returns a job start for whole-library work
+      // (LibraryAutomation, same shape as the adult gather) instead of
+      // awaiting the whole library. Release the buttons and follow the job
+      // in the background; other routes return final results as before.
       if (isEnrichmentJobStart(result)) {
-        setAiProcessing(false);
-        setPrompt("");
+        const jobLabel = result.kind === "adult_metadata" ? "Adult Metadata Gather" : "Enrich Library Metadata";
         addStatusMessage(
-          "Adult metadata gather started in the background; library navigation stays available while it runs.",
+          `${jobLabel} started in the background; library navigation stays available while it runs.`,
         );
-        void trackEnrichmentJob(result, "Adult Metadata Gather", cleanPrompt);
+        void trackEnrichmentJob(result, jobLabel, cleanPrompt);
         return;
       }
       setAiResult(result);
@@ -821,7 +878,9 @@ export default function AIDiagnosticsTab() {
       ]);
       addStatusMessage("AI query complete");
     } catch (e) {
-      const errResult = { status: "error", message: String(e) };
+      if (aiRunTokenRef.current !== runToken) return;
+      const message = e instanceof TimeoutError ? AI_CALL_TIMEOUT_MESSAGE : String(e);
+      const errResult = { status: "error", message };
       setAiResult(errResult);
       setHistory((prev) => [
         {
@@ -831,21 +890,32 @@ export default function AIDiagnosticsTab() {
         },
         ...prev.slice(0, 19),
       ]);
-      addStatusMessage(`AI error: ${e}`);
+      addStatusMessage(`AI error: ${message}`);
+    } finally {
+      if (aiRunTokenRef.current === runToken) {
+        setAiProcessing(false);
+        setPrompt("");
+      }
     }
-    setAiProcessing(false);
-    setPrompt("");
   };
 
   const runInference = async () => {
     if (!prompt.trim()) return;
     setAiProcessing(true);
+    // Same stop token as runQuery: Stop drops this run's late result and
+    // a stale cleanup never clears a newer run's processing flag.
+    const runToken = aiRunTokenRef.current;
     try {
-      const result = await invoke<any>("ai_inference", {
-        input: prompt,
-        model,
-        imageUrl: imageUrl.trim() || null,
-      });
+      const result = await withTimeout(
+        invoke<any>("ai_inference", {
+          input: prompt,
+          model,
+          imageUrl: imageUrl.trim() || null,
+        }),
+        AI_CALL_TIMEOUT_MS,
+        AI_CALL_TIMEOUT_MESSAGE,
+      );
+      if (aiRunTokenRef.current !== runToken) return;
       setAiResult(result);
       setHistory((prev) => [
         {
@@ -858,9 +928,14 @@ export default function AIDiagnosticsTab() {
       addStatusMessage("AI inference complete");
       await loadAiConfig();
     } catch (e) {
-      addStatusMessage(`Inference failed: ${e}`);
+      if (aiRunTokenRef.current !== runToken) return;
+      const message = e instanceof TimeoutError ? AI_CALL_TIMEOUT_MESSAGE : String(e);
+      addStatusMessage(`Inference failed: ${message}`);
+    } finally {
+      if (aiRunTokenRef.current === runToken) {
+        setAiProcessing(false);
+      }
     }
-    setAiProcessing(false);
   };
 
   const saveToken = async () => {

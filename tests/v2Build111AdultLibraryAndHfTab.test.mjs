@@ -15,7 +15,10 @@ test("entire-library conversion is CinaVault-only and preserves poster files", (
   assert.match(backend, /"poster_references_preserved": true/);
   assert.match(backend, /"future_imports_affected": false/);
   assert.match(backend, /"poster_files_deleted": 0/);
-  assert.match(backend, /enrichment::gather_adult_metadata\(state\)\.await/);
+  // The conversion runs the adult gather inline for its own response
+  // (renamed gather_adult_metadata_work when the background-job pattern
+  // landed); it refuses to run on top of a running background job.
+  assert.match(backend, /enrichment::gather_adult_metadata_work\(app\)\.await/);
   assert.match(diagnostics, /Existing poster and backdrop references will be preserved/);
   assert.match(diagnostics, /Future imports will continue to use normal classification/);
 });
@@ -45,7 +48,7 @@ test("AI agent exposes a cooperative backend Stop control", () => {
   assert.match(read("src-tauri/src/enrichment.rs"), /task_progress::stop_requested\(\)/);
 });
 
-test("all Windows version sources are synchronized at v2.1.7 Beta 1 Build 217", () => {
+test("all Windows version sources are synchronized at v2.1.7 Beta 5 Build 217", () => {
   const manifest = JSON.parse(read("build-version.json"));
   assert.equal(manifest.semanticVersion, "2.1.7");
   assert.equal(manifest.displayBuild, "217");

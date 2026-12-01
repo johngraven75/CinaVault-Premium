@@ -9,6 +9,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MediaItem } from "../store/appStore";
 import { classifyImage, embedImage } from "./localVision.ts";
+import { withTimeout, yieldToUI } from "./timeout.ts";
 import {
   clamp01,
   cosineSimilarity,
@@ -83,6 +84,8 @@ export const IMAGE_SIM_CEIL = 0.95;
 export const POSTER_PICK_THRESHOLDS: MatchDecisionOptions = { minScore: 0.75, minMargin: 0.02 };
 export const POSTER_VERIFY_MIN_SCORE = 0.35;
 export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
+/** Per-image budget for a CLIP call: one stuck poster must not stall the pass. */
+export const POSTER_VERIFY_TIMEOUT_MS = 60_000;
 
 const NEGATIVE_PROMPTS = [
   "a movie poster for a different film",
@@ -360,7 +363,11 @@ export async function verifyPoster(
 ): Promise<PosterVerification> {
   if (!posterSrc || !item.title.trim()) return { ok: false, score: 0, posterLikelihood: 0 };
   const labels = posterVerificationLabels(item);
-  const results = await classifyImage(posterSrc, labels);
+  const results = await withTimeout(
+    classifyImage(posterSrc, labels),
+    POSTER_VERIFY_TIMEOUT_MS,
+    `Poster check for "${item.title.trim()}" took too long — skipping`,
+  );
   return decidePosterVerification(labels, new Map(results.map((entry) => [entry.label, entry.score])));
 }
 
@@ -371,17 +378,28 @@ export async function pickBestPoster(
 ): Promise<PosterPick> {
   const unique = [...new Set(candidatePosterUrls.filter(Boolean))];
   if (unique.length === 0) return { best: null, confidence: 0, confident: false, ranked: [] };
-  const reference = await embedImage(referenceImageSrc);
-  const embedded = await Promise.all(
-    unique.map(async (url) => {
-      try {
-        return { id: url, embedding: await embedImage(url) };
-      } catch {
-        return null; // unreachable / undecodable image: skip it
-      }
-    }),
+  const reference = await withTimeout(
+    embedImage(referenceImageSrc),
+    POSTER_VERIFY_TIMEOUT_MS,
+    "Embedding the reference image took too long",
   );
-  const ranked = rankCandidates(reference, embedded.filter((entry): entry is NonNullable<typeof entry> => entry !== null));
+  // One candidate at a time with a yield between: each embedding is a
+  // main-thread WASM burst, and a stuck or slow image must not stall the rest.
+  const embedded: { id: string; embedding: Float32Array }[] = [];
+  for (const url of unique) {
+    try {
+      const embedding = await withTimeout(
+        embedImage(url),
+        POSTER_VERIFY_TIMEOUT_MS,
+        `Embedding the poster ${url} took too long — skipping it`,
+      );
+      embedded.push({ id: url, embedding });
+    } catch {
+      // unreachable / undecodable image: skip it
+    }
+    await yieldToUI();
+  }
+  const ranked = rankCandidates(reference, embedded);
   const decision = decideMatch(ranked, POSTER_PICK_THRESHOLDS);
   return {
     best: ranked[0]?.id ?? null,
@@ -410,21 +428,29 @@ export async function identifyFromCandidates(
   const reference = options.referenceImageSrc ?? item.poster_path ?? null;
   if (reference && list.some((candidate) => candidate.posterUrl)) {
     try {
-      const referenceEmbedding = await embedImage(reference);
-      // Only spend vision time on the plausible top-N by title/year.
+      const referenceEmbedding = await withTimeout(
+        embedImage(reference),
+        POSTER_VERIFY_TIMEOUT_MS,
+        "Embedding the reference image took too long",
+      );
+      // Only spend vision time on the plausible top-N by title/year, one at a
+      // time with a yield between so the UI thread can breathe.
       const shortlist = scoreCandidates(item, list)
         .slice(0, options.maxImageCandidates ?? 8)
         .filter((entry) => entry.candidate.posterUrl);
-      await Promise.all(
-        shortlist.map(async ({ candidate }) => {
-          try {
-            const embedding = await embedImage(candidate.posterUrl as string);
-            imageCosines.set(candidate.id, cosineSimilarity(referenceEmbedding, embedding));
-          } catch {
-            // poster failed to load: leave the image signal out for this candidate
-          }
-        }),
-      );
+      for (const { candidate } of shortlist) {
+        try {
+          const embedding = await withTimeout(
+            embedImage(candidate.posterUrl as string),
+            POSTER_VERIFY_TIMEOUT_MS,
+            `Embedding the poster for "${candidate.title}" took too long — skipping it`,
+          );
+          imageCosines.set(candidate.id, cosineSimilarity(referenceEmbedding, embedding));
+        } catch {
+          // poster failed to load: leave the image signal out for this candidate
+        }
+        await yieldToUI();
+      }
     } catch (error) {
       console.warn("[posterIdentification] image signal unavailable:", error);
     }
@@ -438,12 +464,16 @@ export async function searchAndIdentify(
   provider: string,
   options: { apiKey?: string | null; referenceImageSrc?: string | null } = {},
 ): Promise<IdentificationResult> {
-  const raw = await invoke<unknown>("search_metadata", {
-    provider,
-    query: item.title,
-    mediaType: item.media_type ?? null,
-    apiKey: options.apiKey ?? null,
-  });
+  const raw = await withTimeout(
+    invoke<unknown>("search_metadata", {
+      provider,
+      query: item.title,
+      mediaType: item.media_type ?? null,
+      apiKey: options.apiKey ?? null,
+    }),
+    POSTER_VERIFY_TIMEOUT_MS,
+    `Metadata search for "${item.title}" took too long`,
+  );
   return identifyFromCandidates(item, raw, { provider, referenceImageSrc: options.referenceImageSrc });
 }
 

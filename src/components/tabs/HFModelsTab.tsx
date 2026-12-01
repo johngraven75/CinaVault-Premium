@@ -15,6 +15,7 @@ interface HuggingFaceModel {
 }
 
 const FALLBACK_MODELS: HuggingFaceModel[] = [
+  { id: "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2", name: "Qwen2.5 7B Abliterated v2 (default)", reasoning: true, size: "7B", use: "Uncensored agent — library automation, adult metadata" },
   { id: "Qwen/Qwen3-4B-Instruct-2507", name: "Qwen3 4B Instruct", reasoning: true, size: "4B", use: "Library automation" },
   { id: "HuggingFaceTB/SmolLM3-3B", name: "SmolLM3 3B", reasoning: true, size: "3B", use: "Fast local assistance" },
   { id: "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B", name: "DeepSeek R1 Distill", reasoning: true, size: "7B", use: "Deeper planning" },

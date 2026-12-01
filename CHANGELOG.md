@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## v2.1.7 Beta 5 · Build 217
+
+### Fixed
+
+- **AI features no longer stall or lock up the app.** Every AI action now
+  completes with results or fails fast with a plain-words error: the local
+  vision loader has a 60-second timeout with retry, poster/vision passes
+  yield to the UI thread between items and can be stopped, the HoloAgent
+  and AI Diagnostics actions have a 45-second timeout with Cancel, and the
+  library-automation query starts a background job and polls for progress
+  instead of awaiting whole-library enrichment inline. The boot poster
+  autopilot and vision pass wait for true idle instead of firing 8 seconds
+  after launch.
+- **Chat agent defaults to an uncensored model.**
+  `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` replaces the aligned
+  Qwen3-4B default, so the agent no longer refuses adult metadata/poster
+  work. Router errors (401/402/404) are reported in plain words with the
+  exact enablement step instead of the raw error body.
+- **Version identity is consistent again.** `build-version.json`, the Tauri
+  window title, the platform-parity contract and the release workflows all
+  read Beta 5 (earlier releases shipped with the in-code cycle still
+  reading "Beta 1").
+
+### Changed
+
+- **The chat agent needs a token plus Inference credits or PRO.** Free
+  Hugging Face accounts get $0 monthly Inference Providers credits, so a
+  free token alone cannot run the chat agent — it now fails fast with that
+  explanation instead of hanging. The local CLIP vision path is still
+  fully offline with no token (see [docs/LOCAL_AI.md](docs/LOCAL_AI.md)).
+
 ## v2.1.7 Beta 1 · Build 217
 
 ### Changed

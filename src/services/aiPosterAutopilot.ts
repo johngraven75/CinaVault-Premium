@@ -8,9 +8,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MediaItem } from "../store/appStore";
 import type { PosterVerification } from "./posterIdentification.ts";
+import { withTimeout, yieldToUI } from "./timeout.ts";
 
 export const AI_POSTER_AUTOPILOT_SETTING = "ai_poster_autoverify";
 export const DEFAULT_PASS_LIMIT = 60;
+/** Per-item budget for the poster fetch and the CLIP verify: one stuck item must not stall the pass. */
+export const POSTER_PASS_ITEM_TIMEOUT_MS = 60_000;
 
 export interface PosterPassResult {
   checked: number;
@@ -56,12 +59,22 @@ export async function runPosterPass(deps: PosterPassDeps, limit = DEFAULT_PASS_L
     if (deps.shouldStop?.()) break;
     const id = item.id as number;
     try {
-      const src = await deps.posterSource(item);
+      const src = await withTimeout(
+        deps.posterSource(item),
+        POSTER_PASS_ITEM_TIMEOUT_MS,
+        `Fetching the poster for "${item.title}" took too long — skipping it`,
+      );
+      // Stop asked while fetching the poster: don't start the verify.
+      if (deps.shouldStop?.()) break;
       if (!src) {
         result.skipped += 1;
         continue;
       }
-      const verdict = await deps.verify(item, src);
+      const verdict = await withTimeout(
+        deps.verify(item, src),
+        POSTER_PASS_ITEM_TIMEOUT_MS,
+        `Poster check for "${item.title}" took too long — skipping it`,
+      );
       result.checked += 1;
       if (verdict.ok) {
         await deps.markVerified(id);
@@ -70,9 +83,12 @@ export async function runPosterPass(deps: PosterPassDeps, limit = DEFAULT_PASS_L
         // It is poster art, just not for this title.
         result.flagged.push(id);
       }
+      // Stop asked during the verify/save: this item is recorded, stop before the next one.
+      if (deps.shouldStop?.()) break;
     } catch {
       result.errors += 1;
     }
+    await yieldToUI();
   }
   return result;
 }
@@ -86,11 +102,22 @@ function posterSourceFor(item: MediaItem): Promise<string | null> {
 }
 
 let running = false;
+/** Set by requestStopPosterAutopilot; a running pass stops at the next item boundary. */
+let stopRequested = false;
+
+/**
+ * Asks a running autopilot pass to stop at the next item boundary.
+ * A later pass clears the flag when it starts.
+ */
+export function requestStopPosterAutopilot(): void {
+  stopRequested = true;
+}
 
 /** Boot entry point: warms the model, then runs a pass. Never throws. */
 export async function startPosterAutopilot(): Promise<PosterPassResult | null> {
   if (running) return null;
   running = true;
+  stopRequested = false;
   try {
     const setting = await invoke<string | null>("get_setting", { key: AI_POSTER_AUTOPILOT_SETTING }).catch(
       () => null,
@@ -106,6 +133,7 @@ export async function startPosterAutopilot(): Promise<PosterPassResult | null> {
       posterSource: posterSourceFor,
       verify: (item, src) => verifyPoster(item, src),
       markVerified: (id) => invoke("verify_media_item", { id }),
+      shouldStop: () => stopRequested,
     });
   } catch {
     return null;

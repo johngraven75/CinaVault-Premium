@@ -14,6 +14,12 @@ import {
   type PosterInsights,
   type PosterRead,
 } from "./posterVision.ts";
+import { withTimeout } from "./timeout.ts";
+
+/** Budget for the local CLIP description: on timeout the offline fallback text is used. */
+export const AGENT_ANALYZE_TIMEOUT_MS = 60_000;
+/** Budget for the cloud model's answer about the image. */
+export const AGENT_INFER_TIMEOUT_MS = 45_000;
 
 export interface AgentVisionDeps {
   analyze: (src: string) => Promise<PosterInsights>;
@@ -48,7 +54,10 @@ function messageText(message: unknown): string | null {
  */
 export async function seeImage(dataUrl: string, question: string, deps: AgentVisionDeps = defaultDeps): Promise<string> {
   const [insights, token] = await Promise.all([
-    deps.analyze(dataUrl).catch(() => null),
+    // A stuck local analysis falls back to the offline text, never hangs.
+    withTimeout(deps.analyze(dataUrl), AGENT_ANALYZE_TIMEOUT_MS, "Local vision took too long to describe that image").catch(
+      () => null,
+    ),
     deps.hasToken().catch(() => false),
   ]);
   const ask = question.trim();
@@ -56,7 +65,11 @@ export async function seeImage(dataUrl: string, question: string, deps: AgentVis
   let read: PosterRead | null = null;
   if (token) {
     if (ask) {
-      const result = await deps.infer({ input: ask, model: POSTER_READ_MODEL, imageUrl: dataUrl }).catch(() => null);
+      const result = await withTimeout(
+        deps.infer({ input: ask, model: POSTER_READ_MODEL, imageUrl: dataUrl }),
+        AGENT_INFER_TIMEOUT_MS,
+        "The cloud model took too long to answer",
+      ).catch(() => null);
       cloudAnswer = result?.status === "success" ? messageText(result.message) : null;
     } else {
       read = await deps.read(dataUrl).catch(() => null);

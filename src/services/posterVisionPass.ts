@@ -7,12 +7,15 @@ import { invoke } from "@tauri-apps/api/core";
 import type { MediaItem } from "../store/appStore";
 import {
   LOCAL_MODEL_LABEL,
+  POSTER_ANALYSIS_TIMEOUT_MS,
   POSTER_READ_MODEL,
+  POSTER_READ_TIMEOUT_MS,
   genreField,
   yearToFill,
   type PosterInsights,
   type PosterRead,
 } from "./posterVision.ts";
+import { withTimeout, yieldToUI } from "./timeout.ts";
 
 export const VISION_TAGS_SETTING = "ai_vision_tags";
 export const VISION_CLOUD_READ_SETTING = "ai_vision_cloud_read";
@@ -52,6 +55,8 @@ export interface VisionPassDeps {
   save: (id: number, record: VisionRecordPayload) => Promise<{ genreFilled: boolean; yearFilled: boolean }>;
   cloudReadLimit?: number;
   shouldStop?: () => boolean;
+  /** Called after each item with (items done so far, total items in this pass). */
+  onProgress?: (checked: number, total: number) => void;
 }
 
 /** Setting value → enabled; anything but an explicit "false" keeps it on. */
@@ -81,33 +86,46 @@ export async function runVisionPass(deps: VisionPassDeps, limit = DEFAULT_VISION
   const result: VisionPassResult = { analyzed: 0, genresFilled: 0, yearsFilled: 0, cloudReads: 0, skipped: 0, errors: 0 };
   const cloudLimit = deps.cloudReadLimit ?? DEFAULT_CLOUD_READS;
   const items = await deps.listPending(limit);
+  const total = items.length;
   for (const item of items) {
     if (deps.shouldStop?.()) break;
     if (typeof item.id !== "number") {
       result.skipped += 1;
-      continue;
-    }
-    try {
-      const src = await deps.posterSource(item);
-      if (!src) {
-        result.skipped += 1;
-        continue;
+    } else {
+      try {
+        const src = await deps.posterSource(item);
+        // Stop asked while fetching the poster: don't start the vision work.
+        if (deps.shouldStop?.()) break;
+        if (!src) {
+          result.skipped += 1;
+        } else {
+          const insights = await withTimeout(
+            deps.analyze(src),
+            POSTER_ANALYSIS_TIMEOUT_MS,
+            `Vision analysis for "${item.title}" took too long — skipping it`,
+          );
+          // Adult titles stay local: their artwork is never sent to a cloud model.
+          const mayRead = deps.read && item.media_type !== "adult" && result.cloudReads < cloudLimit && insights.isPoster;
+          let read: PosterRead | null = null;
+          if (mayRead && deps.read) {
+            result.cloudReads += 1;
+            read = await withTimeout(
+              deps.read(src),
+              POSTER_READ_TIMEOUT_MS,
+              `Reading the poster text for "${item.title}" took too long — skipping it`,
+            ).catch(() => null);
+          }
+          const saved = await deps.save(item.id, buildRecord(item, insights, read));
+          result.analyzed += 1;
+          if (saved.genreFilled) result.genresFilled += 1;
+          if (saved.yearFilled) result.yearsFilled += 1;
+        }
+      } catch {
+        result.errors += 1;
       }
-      const insights = await deps.analyze(src);
-      // Adult titles stay local: their artwork is never sent to a cloud model.
-      const mayRead = deps.read && item.media_type !== "adult" && result.cloudReads < cloudLimit && insights.isPoster;
-      let read: PosterRead | null = null;
-      if (mayRead && deps.read) {
-        result.cloudReads += 1;
-        read = await deps.read(src).catch(() => null);
-      }
-      const saved = await deps.save(item.id, buildRecord(item, insights, read));
-      result.analyzed += 1;
-      if (saved.genreFilled) result.genresFilled += 1;
-      if (saved.yearFilled) result.yearsFilled += 1;
-    } catch {
-      result.errors += 1;
     }
+    deps.onProgress?.(result.analyzed + result.skipped + result.errors, total);
+    await yieldToUI();
   }
   return result;
 }
@@ -120,11 +138,22 @@ function posterSourceFor(item: MediaItem): Promise<string | null> {
 }
 
 let running: Promise<VisionPassResult | null> | null = null;
+/** Set by requestStopVisionPass; a running pass stops at the next item boundary. */
+let stopRequested = false;
+
+/**
+ * Asks a running vision pass to stop at the next item boundary.
+ * A later pass clears the flag when it starts.
+ */
+export function requestStopVisionPass(): void {
+  stopRequested = true;
+}
 
 /** Entry point after a scan or at boot. Never throws; concurrent calls share one pass. */
 export function startVisionPass(limit = DEFAULT_VISION_LIMIT): Promise<VisionPassResult | null> {
   if (running) return running;
   running = (async () => {
+    stopRequested = false;
     const getSetting = (key: string) => invoke<string | null>("get_setting", { key }).catch(() => null);
     if (!isSettingOn(await getSetting(VISION_TAGS_SETTING))) return null;
     const [{ warmUpVision }, vision] = await Promise.all([import("./localVision.ts"), import("./posterVision.ts")]);
@@ -137,6 +166,7 @@ export function startVisionPass(limit = DEFAULT_VISION_LIMIT): Promise<VisionPas
         analyze: (src) => vision.analyzePoster(src),
         read: cloud ? (src) => vision.readPosterText(src) : undefined,
         save: (id, record) => invoke("media_vision_save", { id, record }),
+        shouldStop: () => stopRequested,
       },
       limit,
     );

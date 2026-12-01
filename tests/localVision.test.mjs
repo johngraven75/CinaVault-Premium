@@ -24,7 +24,8 @@ import {
   titleSimilarity,
   yearSimilarity,
 } from "../src/services/posterIdentification.ts";
-import { LruCache, VISION_MODEL_ID, VISION_MODEL_REVISION } from "../src/services/localVision.ts";
+import { LruCache, VISION_MODEL_ID, VISION_MODEL_REVISION, ensureVision, getVisionStatus } from "../src/services/localVision.ts";
+import { TimeoutError } from "../src/services/timeout.ts";
 
 const close = (actual, expected, epsilon = 1e-6) =>
   assert.ok(Math.abs(actual - expected) < epsilon, `${actual} !~ ${expected}`);
@@ -305,4 +306,48 @@ test("model fetch accepts only files that match the pinned digests", async () =>
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// ── localVision load timeout + retry ─────────────────────────────────────────
+
+test("a load that never settles rejects within the timeout instead of hanging", async () => {
+  const start = Date.now();
+  await assert.rejects(
+    ensureVision({ loader: () => new Promise(() => {}), loadTimeoutMs: 50 }),
+    (error) => {
+      assert.ok(error instanceof TimeoutError, `expected a TimeoutError, got ${error}`);
+      assert.match(error.message, /took too long to load/);
+      return true;
+    },
+  );
+  assert.ok(Date.now() - start < 5000, "must fail fast, not hang for the 60 s default");
+  const status = getVisionStatus();
+  assert.equal(status.state, "error");
+  assert.match(status.error, /took too long to load/);
+  assert.equal(status.progress, null);
+});
+
+test("a retry after a failed load works", async () => {
+  await assert.rejects(
+    ensureVision({ loader: () => Promise.reject(new Error("weights missing")), loadTimeoutMs: 1000 }),
+    /weights missing/,
+  );
+  assert.equal(getVisionStatus().state, "error");
+
+  const fake = { device: "wasm", lib: {}, tokenizer: {}, processor: {}, textModel: {}, visionModel: {} };
+  const loaded = await ensureVision({ loader: () => Promise.resolve(fake), loadTimeoutMs: 1000 });
+  assert.equal(loaded, fake);
+  assert.equal(getVisionStatus().state, "ready");
+  assert.equal(getVisionStatus().device, "wasm");
+  assert.equal(getVisionStatus().progress, null);
+
+  // The loaded runtime is reused: the loader is not called again.
+  let calls = 0;
+  await ensureVision({
+    loader: () => {
+      calls += 1;
+      return Promise.resolve(fake);
+    },
+  });
+  assert.equal(calls, 0);
 });

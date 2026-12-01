@@ -43,6 +43,33 @@ import {
 import type { AgentAction, AgentImageInput, AgentStatus } from "../../services/agentBrain";
 import { getAgentAvatar, type AgentAvatar } from "../../services/agentAvatarStore";
 import { seeImage } from "../../services/agentVision";
+import { TimeoutError, withTimeout } from "../../services/timeout";
+
+/** ask() never waits forever: the agent answers, fails fast, or is cancelled. */
+const ASK_TIMEOUT_MS = 45_000;
+const ASK_TIMEOUT_MESSAGE = "The AI took too long to answer — try again, or check your connection.";
+/** Plain-words replacement for a raw Hugging Face router error body. */
+const HF_ENABLEMENT_MESSAGE =
+  "Hugging Face sign-in needed: add a free HF token in AI Configure, then buy Inference credits or use PRO — free HF accounts get $0 monthly Inference credits, so the chat agent cannot run on a free account alone.";
+
+/**
+ * True when a backend result (or a thrown error's text) is the HF router
+ * refusing the call: no/expired token (401), no credits (402), or a model
+ * the router does not serve (404). The raw router body is never spoken.
+ */
+function isRouterAuthError(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  if (record.status !== "error") return false;
+  const code = record.code;
+  if (code === 401 || code === 402 || code === 404 || code === "401" || code === "402" || code === "404") return true;
+  const message = typeof record.message === "string" ? record.message : "";
+  return /token|credit|unauthori[sz]ed|402|401|404/i.test(message);
+}
+
+function isRouterAuthErrorText(text: string): boolean {
+  return /token|credit|unauthori[sz]ed|402|401|404/i.test(text);
+}
 
 type ActionState = "ready" | "running" | "done" | "failed";
 
@@ -213,8 +240,12 @@ export default function HoloAgent() {
     setAttachError(null);
     try {
       if (useClaude) {
-        const reply = await sendAgentMessage(clean, image?.input ?? null, (phase, tool) =>
-          setActivity(phase === "idle" ? null : activityLabel(phase, tool)),
+        const reply = await withTimeout(
+          sendAgentMessage(clean, image?.input ?? null, (phase, tool) =>
+            setActivity(phase === "idle" ? null : activityLabel(phase, tool)),
+          ),
+          ASK_TIMEOUT_MS,
+          ASK_TIMEOUT_MESSAGE,
         );
         setActivity(null);
         if (session.current !== asked) return;
@@ -222,24 +253,52 @@ export default function HoloAgent() {
         speak(reply.text, reply.actions);
       } else if (image) {
         setActivity("Looking at the image…");
-        const seen = await seeImage(image.preview, clean);
+        const seen = await withTimeout(seeImage(image.preview, clean), ASK_TIMEOUT_MS, ASK_TIMEOUT_MESSAGE);
         setActivity(null);
         if (session.current !== asked) return;
         dispatch({ type: "answer" });
         speak(seen);
       } else {
-        const result = await invoke<unknown>("ai_query", { prompt: clean });
+        const result = await withTimeout(
+          invoke<unknown>("ai_query", { prompt: clean }),
+          ASK_TIMEOUT_MS,
+          ASK_TIMEOUT_MESSAGE,
+        );
         if (session.current !== asked) return;
         dispatch({ type: "answer" });
-        speak(summarizeAgentResult(result));
+        // A router 401/402/404 means the HF token/credits step is missing —
+        // say so in plain words instead of speaking the raw error body.
+        if (isRouterAuthError(result)) {
+          speak(HF_ENABLEMENT_MESSAGE);
+        } else {
+          speak(summarizeAgentResult(result));
+        }
       }
     } catch (error) {
       setActivity(null);
       if (session.current !== asked) return;
       dispatch({ type: "fail" });
-      speak(`That didn't work: ${errorText(error)}`);
+      if (error instanceof TimeoutError) {
+        speak(ASK_TIMEOUT_MESSAGE);
+      } else if (isRouterAuthErrorText(errorText(error))) {
+        speak(HF_ENABLEMENT_MESSAGE);
+      } else {
+        speak(`That didn't work: ${errorText(error)}`);
+      }
     }
   };
+
+  /** Cancels a request still in flight: drops its late reply and frees the input. */
+  const cancelAsk = useCallback(() => {
+    // Bumping the session makes the in-flight ask() return without speaking
+    // when its await eventually settles; the reset returns the mood to idle,
+    // which re-enables the input, the Send button and the quick prompts.
+    session.current += 1;
+    stopSpeaking();
+    setActivity(null);
+    dispatch({ type: "reset" });
+    setLines((prev) => [...prev, { id: nextId.current++, role: "agent", text: "Cancelled." }]);
+  }, [stopSpeaking]);
 
   const approve = async (action: AgentAction) => {
     if (actionStates[action.id] && actionStates[action.id] !== "ready") return;
@@ -543,19 +602,31 @@ export default function HoloAgent() {
                 value={input}
                 placeholder="Ask the agent…"
                 aria-label="Message the AI agent"
+                disabled={busy}
                 onChange={(event) => setInput(event.target.value)}
                 onPaste={onPaste}
                 onFocus={() => dispatch({ type: "focus" })}
                 onBlur={() => dispatch({ type: "blur" })}
               />
-              <button
-                type="submit"
-                className="cv-btn cv-btn-primary px-3"
-                disabled={(!input.trim() && !attachment) || busy}
-                aria-label="Send"
-              >
-                <Send size={14} />
-              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  className="cv-btn cv-btn-secondary px-3"
+                  onClick={cancelAsk}
+                  aria-label="Cancel"
+                >
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="cv-btn cv-btn-primary px-3"
+                  disabled={(!input.trim() && !attachment) || busy}
+                  aria-label="Send"
+                >
+                  <Send size={14} />
+                </button>
+              )}
             </form>
           </motion.section>
         )}

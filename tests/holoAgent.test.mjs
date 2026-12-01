@@ -20,6 +20,7 @@ import {
   projectHeadPoint,
   summarizeAgentResult,
 } from "../src/services/holoAgent.ts";
+import { TimeoutError, withTimeout } from "../src/services/timeout.ts";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const run = (events, state = AGENT_START) => events.reduce(agentReducer, state);
@@ -139,6 +140,80 @@ test("image attachments are checked before they are encoded", () => {
   assert.equal(imageAttachmentError("image/jpeg", Math.floor((AGENT_IMAGE_MAX_BYTES / 4) * 3) - 3), null);
   assert.equal(base64FromDataUrl("data:image/png;base64,iVBORw0KGgo="), "iVBORw0KGgo=");
   assert.equal(base64FromDataUrl("iVBORw0KGgo="), "iVBORw0KGgo=");
+});
+
+test("ask() times out: a hung call rejects with TimeoutError instead of hanging", async () => {
+  // The timeout helper ask() is wired through: a promise that never settles
+  // rejects once the budget is spent, and a fast promise still resolves.
+  const never = new Promise(() => {});
+  await assert.rejects(
+    withTimeout(never, 5, "The AI took too long to answer — try again, or check your connection."),
+    (error) => {
+      assert.ok(error instanceof TimeoutError, `expected TimeoutError, got ${error}`);
+      assert.equal(error.timeoutMs, 5);
+      assert.match(error.message, /took too long/);
+      return true;
+    },
+  );
+  assert.equal(await withTimeout(Promise.resolve("ok"), 1000), "ok");
+});
+
+test("HoloAgent wires ask() through a 45 s timeout with a plain-words timeout message", () => {
+  const panel = read("src/components/agent/HoloAgent.tsx");
+  assert.match(panel, /const ASK_TIMEOUT_MS = 45_000/);
+  assert.match(panel, /withTimeout\(\s*invoke<unknown>\("ai_query", \{ prompt: clean \}\),\s*ASK_TIMEOUT_MS,/);
+  assert.match(panel, /withTimeout\(seeImage\(image\.preview, clean\), ASK_TIMEOUT_MS/);
+  assert.match(panel, /error instanceof TimeoutError/);
+  assert.match(panel, /The AI took too long to answer — try again, or check your connection\./);
+});
+
+test("HoloAgent cancel drops the in-flight ask and re-enables the input", () => {
+  const panel = read("src/components/agent/HoloAgent.tsx");
+  // While a request is in flight the Send button is replaced by Cancel.
+  assert.match(panel, /\{busy \? \(/);
+  assert.match(panel, /aria-label="Cancel"/);
+  assert.match(panel, /onClick=\{cancelAsk\}/);
+  // Cancelling bumps the session — the late reply is dropped by the session
+  // check in ask() — and resets the mood to idle, which re-enables the
+  // input, the Send button and the quick prompts.
+  assert.match(panel, /session\.current \+= 1;[\s\S]*?dispatch\(\{ type: "reset" \}\)/);
+  assert.match(panel, /aria-label="Message the AI agent"\s*\n\s*disabled=\{busy\}/);
+  // The reducer proves reset returns the idle state (input enabled again).
+  assert.equal(agentReducer(run([{ type: "submit", prompt: "x" }]), { type: "reset" }), AGENT_START);
+});
+
+test("a router 401/402/404 becomes the plain-words HF enablement message", () => {
+  const panel = read("src/components/agent/HoloAgent.tsx");
+  assert.match(panel, /code === 401 \|\| code === 402 \|\| code === 404/);
+  assert.match(panel, /isRouterAuthError\(result\)/);
+  assert.match(
+    panel,
+    /Hugging Face sign-in needed: add a free HF token in AI Configure, then buy Inference credits or use PRO/,
+  );
+});
+
+test("AI Diagnostics tab times out, stops and uses the uncensored default model", () => {
+  const tab = read("src/components/tabs/AIDiagnosticsTab.tsx");
+  assert.match(tab, /const DEFAULT_HF_MODEL = "huihui-ai\/Qwen2\.5-7B-Instruct-abliterated-v2"/);
+  assert.match(tab, /\{ id: "huihui-ai\/Qwen2\.5-7B-Instruct-abliterated-v2"/);
+  assert.match(tab, /const AI_CALL_TIMEOUT_MS = 45_000/);
+  assert.match(tab, /withTimeout\(\s*invoke<any>\("ai_query", \{ prompt: cleanPrompt \}\),\s*AI_CALL_TIMEOUT_MS,/);
+  assert.match(tab, /withTimeout\(\s*invoke<any>\("ai_inference"/);
+  // Stop is checked before every bulk-post item and each item gets its own timeout.
+  assert.match(tab, /if \(stopBulkRef\.current\) \{/);
+  assert.match(tab, /const BULK_ITEM_TIMEOUT_MS = 30_000/);
+  assert.match(tab, /withTimeout\(\s*invoke<SingleItemMetadataCheckResult>/);
+  // A LibraryAutomation job start is followed in the background like the adult gather.
+  assert.match(tab, /result\.kind === "adult_metadata" \? "Adult Metadata Gather" : "Enrich Library Metadata"/);
+});
+
+test("boot vision passes wait for idle and yield between passes", () => {
+  const app = read("src/App.tsx");
+  assert.doesNotMatch(app, /window\.setTimeout\(\(\) => \{\s*void startPosterAutopilot/);
+  assert.match(app, /scheduleWhenIdle\(\(\) => \{/);
+  assert.match(app, /requestIdleCallback/);
+  assert.match(app, /await yieldToUI\(\);/);
+  assert.match(app, /AI vision is checking posters in the background/);
 });
 
 test("the Claude brain is wired front to back and keeps the key in Rust", () => {
