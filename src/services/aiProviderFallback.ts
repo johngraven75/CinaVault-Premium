@@ -17,7 +17,7 @@ export function getSafeAiProvider(token?: string | null): AiProviderStatus {
   if (hasValidHuggingFaceToken(token)) {
     return {
       provider: "huggingface",
-      model: "Qwen/Qwen3-4B-Instruct-2507",
+      model: "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2",
       requiresToken: true,
       enabled: true,
     };
