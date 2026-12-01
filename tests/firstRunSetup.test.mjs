@@ -141,3 +141,69 @@ test("serial saver keeps going after a failed save", async () => {
   await assert.rejects(saver("tpdb", "a"), /keyring locked/);
   assert.deepEqual(await saver("tpdb", "b"), { saved: true, latest: true });
 });
+
+test("the wizard never opens while the vault would discard its writes", async () => {
+  const { isVaultBlockingSetup, shouldOpenFirstRunSetup } = await import(
+    "../src/services/firstRunSetup.ts"
+  );
+  const locked = { configured: true, unlocked: false, needsSetup: false };
+  const needsSetup = { configured: false, unlocked: false, needsSetup: true };
+  const unlocked = { configured: true, unlocked: true, needsSetup: false };
+  const legacy = { configured: false, unlocked: false, needsSetup: false };
+
+  assert.equal(isVaultBlockingSetup(locked), true);
+  assert.equal(isVaultBlockingSetup(needsSetup), true);
+  assert.equal(isVaultBlockingSetup(unlocked), false);
+  assert.equal(isVaultBlockingSetup(legacy), false);
+  assert.equal(isVaultBlockingSetup(null), false);
+
+  // Locked or not-yet-set-up vault: even an unset flag must not open the
+  // wizard — its saves would land in the throwaway placeholder database.
+  assert.equal(shouldOpenFirstRunSetup(locked, null), false);
+  assert.equal(shouldOpenFirstRunSetup(needsSetup, null), false);
+  // Unlocked / legacy / no back end: the stored flag decides, as before.
+  assert.equal(shouldOpenFirstRunSetup(unlocked, null), true);
+  assert.equal(shouldOpenFirstRunSetup(unlocked, "true"), false);
+  assert.equal(shouldOpenFirstRunSetup(legacy, null), true);
+  assert.equal(shouldOpenFirstRunSetup(null, "true"), false);
+});
+
+test("setup completion round-trips: what Finish writes is what boot reads", async () => {
+  const { FIRST_RUN_SETTING_KEY, isFirstRunComplete, shouldOpenFirstRunSetup } =
+    await import("../src/services/firstRunSetup.ts");
+  // A stand-in for the backend settings table: one key, written once by
+  // the wizard's markComplete, read back by the next launch's boot check.
+  const settings = new Map();
+  const unlocked = { configured: true, unlocked: true, needsSetup: false };
+  assert.equal(shouldOpenFirstRunSetup(unlocked, settings.get(FIRST_RUN_SETTING_KEY) ?? null), true);
+  settings.set(FIRST_RUN_SETTING_KEY, "true");
+  const readBack = settings.get(FIRST_RUN_SETTING_KEY) ?? null;
+  assert.equal(isFirstRunComplete(readBack), true);
+  assert.equal(shouldOpenFirstRunSetup(unlocked, readBack), false);
+});
+
+test("the wizard component consults the vault before the setup flag", () => {
+  const component = readFileSync("src/components/setup/FirstRunSetup.tsx", "utf8");
+  const vaultCheck = component.indexOf('invoke<VaultStatus>("vault_status")');
+  const settingCheck = component.indexOf('invoke<string | null>("get_setting"');
+  assert.ok(vaultCheck >= 0, "boot check must query vault_status");
+  assert.ok(settingCheck > vaultCheck, "vault state must be known before the flag is read");
+  assert.match(component, /shouldOpenFirstRunSetup\(vault, value\)/);
+  // Finish/Skip write the same key the boot check reads.
+  assert.match(component, /invoke\("set_setting", \{ key: FIRST_RUN_SETTING_KEY, value: "true" \}\)/);
+});
+
+test("the vault persists setup state: seal on exit, no unlock data loss", () => {
+  const vault = readFileSync("src-tauri/src/vault.rs", "utf8");
+  const lib = readFileSync("src-tauri/src/lib.rs", "utf8");
+  const commands = readFileSync("src-tauri/src/vault_commands.rs", "utf8");
+  // Unlock must recover the freshest copy instead of deleting an
+  // unsealed session database (the lost-setup root cause).
+  assert.match(vault, /SessionRecovery::KeepSession/);
+  assert.match(vault, /pub fn session_recovery/);
+  // Quitting the app seals an unlocked vault, so the next unlock has a
+  // sealed database to restore.
+  assert.match(commands, /pub fn seal_vault_on_exit/);
+  assert.match(lib, /RunEvent::ExitRequested/);
+  assert.match(lib, /seal_vault_on_exit\(app_handle\)/);
+});
