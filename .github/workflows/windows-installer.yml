@@ -105,8 +105,21 @@ jobs:
           if ($env:CINAVAULT_SIGNING_CONFIG) { $signing = @('--config', $env:CINAVAULT_SIGNING_CONFIG) }
           # Call the Tauri CLI directly: PowerShell drops a bare `--` before it
           # reaches npm.ps1, so npm would swallow the --target flag.
-          npx --no-install tauri build --target x86_64-pc-windows-msvc @signing
-          if ($LASTEXITCODE -ne 0) { throw "tauri build failed: $LASTEXITCODE" }
+          $buildLog = [System.IO.Path]::GetTempFileName()
+          try {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              npx --no-install tauri build --target x86_64-pc-windows-msvc @signing 2>&1 | Tee-Object -FilePath $buildLog
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) { break }
+              if ($attempt -eq 3 -or -not (Select-String -Path $buildLog -SimpleMatch 'failed to bundle project: hash mismatch of downloaded file' -Quiet)) {
+                throw "tauri build failed: $exitCode"
+              }
+              Write-Warning "Tauri reported a download hash mismatch; retrying build ($attempt/3)."
+              Start-Sleep -Seconds (5 * $attempt)
+            }
+          } finally {
+            Remove-Item $buildLog -Force
+          }
 
       - name: Verify installer signatures
         if: steps.signing.outputs.enabled == 'true'
