@@ -104,6 +104,42 @@ export function shouldShowFirstRunSetup(value: string | null | undefined): boole
   return !isFirstRunComplete(value);
 }
 
+/**
+ * The vault states that make setup writes worthless: while the vault is
+ * not set up yet, or is configured but still locked, the backend database
+ * is a throwaway in-memory placeholder. A completion flag or API key saved
+ * then is discarded when unlock swaps in the real database — the wizard
+ * would rerun on the next launch and the keys would look unsaved. Only the
+ * three fields the decision needs, so this module stays free of imports.
+ */
+export interface VaultGateState {
+  configured: boolean;
+  unlocked: boolean;
+  needsSetup: boolean;
+}
+
+export function isVaultBlockingSetup(
+  vault: VaultGateState | null | undefined,
+): boolean {
+  if (!vault) return false;
+  return vault.needsSetup || (vault.configured && !vault.unlocked);
+}
+
+/**
+ * The wizard opens only when the vault lets setup writes persist AND the
+ * stored flag says setup has not completed. While the vault blocks, the
+ * wizard stays closed; the app reloads after unlock, which re-runs this
+ * check against the real database. A null vault (plain browser preview,
+ * no back end) never blocks.
+ */
+export function shouldOpenFirstRunSetup(
+  vault: VaultGateState | null | undefined,
+  settingValue: string | null | undefined,
+): boolean {
+  if (isVaultBlockingSetup(vault)) return false;
+  return shouldShowFirstRunSetup(settingValue);
+}
+
 export function stepIndex(step: FirstRunStep): number {
   return FIRST_RUN_STEPS.indexOf(step);
 }
