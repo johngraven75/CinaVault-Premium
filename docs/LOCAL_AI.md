@@ -2,6 +2,34 @@
 
 CinaVault identifies films and checks posters with a free AI model that runs inside the app. It needs no API key, no Hugging Face token, no account and no paid service, and it works on first launch with no setup.
 
+## Chat agent (Hugging Face router)
+
+The HoloAgent chat and the AI Diagnostics actions answer through the Hugging
+Face router — a different path from the offline vision below, and it is **not**
+free out of the box.
+
+- **Default model:** `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` — an
+  uncensored (abliterated) Qwen2.5-7B, chosen so the agent does not refuse
+  adult metadata/poster work the way the previous aligned Qwen3-4B default
+  could. The model can be changed in AI Configure / the HF Models tab; the
+  backend default, the diagnostics default and the seeded `ai_model` setting
+  all point at it.
+- **What it needs:** a free Hugging Face token **plus** Inference credits or
+  a PRO account. Free HF accounts get **$0 monthly Inference Providers
+  credits**, so a free token alone cannot run the chat agent. Without a token
+  the app fails fast with that explanation instead of sending a request that
+  can only come back 401; without credits the router answers 402 and the app
+  reports the credits step in plain words. The weights themselves are free
+  (Apache-2.0 lineage); the router time is what HF bills for.
+- **What works offline, with no token:** the local CLIP vision path below
+  (poster identification and verification), and the agent's local description
+  of an attached image. The cloud poster read (`Qwen/Qwen3-VL-8B-Instruct`)
+  needs a token and is skipped silently when there is none.
+- **Timeouts:** the backend inference call has a 30-second request timeout;
+  the frontend gives each chat/diagnostics action 45 seconds plus a Cancel
+  button. A request that exceeds its budget reports a timeout in plain words
+  and leaves the UI usable.
+
 ## Model
 
 - **Model:** `Xenova/clip-vit-base-patch32`. This is OpenAI CLIP ViT-B/32 exported to ONNX with 8-bit quantization. MIT licensed.
@@ -50,9 +78,26 @@ CinaVault identifies films and checks posters with a free AI model that runs ins
 - To embed local poster files on macOS and Linux, `connect-src` must also allow `asset:` and `http://asset.localhost`. On Windows, `http:` already covers `http://asset.localhost`.
 - `onnxruntime-node` is an install-time dependency of Transformers.js, but the app never uses it. On Linux x64 its postinstall step downloads CUDA libraries from NuGet. Set `ONNXRUNTIME_NODE_INSTALL=skip` (or add `onnxruntime-node-install=skip` to `.npmrc`) on Linux CI to skip that download.
 
+## Timeouts and responsiveness
+
+- The vision loader has a 60-second timeout: a load that never settles
+  reports an error and can be retried (the single-flight promise resets on
+  failure instead of staying pending forever). Load progress is surfaced
+  through `getVisionStatus()` / `onVisionStatus()`.
+- Poster and vision passes yield to the UI thread between items, honor
+  their stop flag, and cap first-run work, so they can no longer freeze the
+  window in bursts. The bulk metadata post in AI Diagnostics checks its
+  stop flag before every item with a 30-second per-item timeout.
+- The library-automation query (`ai_query` → LibraryAutomation) starts a
+  background enrichment job and returns the job start immediately; the
+  frontend polls `get_enrichment_job_status` for progress and the final
+  report — the same pattern as the adult metadata gather. Scan/duplicates
+  only prompts still run synchronously.
+
 ## At boot
 
-`src/services/aiPosterAutopilot.ts` starts 8 seconds after launch. It warms the model and then checks unverified library items that already have a poster:
+`src/services/aiPosterAutopilot.ts` waits for true idle (not a fixed timer)
+after launch. It warms the model and then checks unverified library items that already have a poster:
 
 - A poster that matches its title marks the item verified.
 - A poster that is clearly art for a different title is counted as mismatched.
