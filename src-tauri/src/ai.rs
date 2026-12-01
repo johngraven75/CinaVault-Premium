@@ -8,8 +8,14 @@ use std::path::Path;
 use std::process::Command;
 use tauri::{AppHandle, State};
 
-// Efficient multilingual instruction model selected for structured media-library work.
-const DEFAULT_MODEL: &str = "Qwen/Qwen3-4B-Instruct-2507";
+// Uncensored agent default: abliterated Qwen2.5-7B — quick and responsive
+// for an agent default, and it does not refuse adult metadata/poster work
+// the way aligned models can.
+// NOTE: the router still needs a token plus purchased credits or PRO — free
+// HF accounts get $0 monthly Inference Providers credits — so the chat path
+// fails fast with the exact enablement step (see router_error_message)
+// instead of hanging. Only the local CLIP vision path works with no token.
+const DEFAULT_MODEL: &str = "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2";
 const ROUTING_MODEL: &str = "katanemo/Arch-Router-1.5B:hf-inference";
 const HF_BASE_URL: &str = "https://router.huggingface.co/v1/chat/completions";
 #[cfg(target_os = "windows")]
@@ -297,12 +303,63 @@ pub async fn ai_query(
         AiQueryRoute::SourceDiscovery => crate::scanner::discover_media_sources(state).await,
         AiQueryRoute::LibraryAutomation => {
             let tasks = automation_tasks_from_prompt(&prompt);
-            crate::ai_automation::ai_library_manage(state, Some(tasks)).await
+            // Issue 1: the enrichment step used to be awaited inline for the
+            // whole library, which is the lockup this fix removes. Enrichment
+            // work now starts a background job and returns the job start
+            // immediately; the frontend polls get_enrichment_job_status for
+            // progress and the final report (same pattern as adult gather).
+            // Scan/duplicates-only prompts stay on the synchronous path.
+            if library_automation_needs_enrichment_job(&tasks) {
+                let rename_files = tasks.iter().any(|task| task == "normalize");
+                let start =
+                    crate::enrichment_jobs::start_library_enrichment_job(&app, rename_files);
+                serde_json::to_value(&serde_json::json!({
+                    "type": "ai_library_manage_job",
+                    "status": start.status,
+                    "job_id": start.job_id,
+                    "kind": start.kind,
+                    "message": start.message,
+                    "tasks_run": tasks,
+                }))
+                .map_err(|error| error.to_string())
+            } else {
+                crate::ai_automation::ai_library_manage(state, Some(tasks)).await
+            }
         }
         AiQueryRoute::SourceCheck => check_sources(state).await,
         AiQueryRoute::ProviderCheck => check_providers(state).await,
         AiQueryRoute::Inference => ai_inference(state, prompt, None, None).await,
     }
+}
+
+/// Maps a Hugging Face router HTTP status to a short plain-words error.
+/// The raw router body is never shown to the user: it is verbose, technical,
+/// and never says what to do next. 401/402/404 get the exact enablement step.
+fn router_error_message(status: u16, model: &str, body: &str) -> String {
+    match status {
+        401 => "Hugging Face sign-in needed: add a free HF token in AI Configure (or set CINAVAULT_HF_TOKEN). The chat agent cannot run without a token.".to_string(),
+        402 => "Hugging Face credits needed: free HF accounts get $0 monthly Inference credits. Buy Inference credits or use a PRO account, then try again.".to_string(),
+        404 => format!(
+            "The model {model} is not served by the Hugging Face router right now. Pick another model in AI Configure."
+        ),
+        _ => {
+            let snippet: String = body.chars().take(200).collect();
+            format!("Hugging Face router returned HTTP {status}: {snippet}")
+        }
+    }
+}
+
+/// True when the requested library tasks include enrichment work. Those tasks
+/// run the whole-library enrichment loop, so they must go through a
+/// background job (start_library_enrichment_job) instead of being awaited
+/// inline. Scan/duplicates-only prompts stay on the synchronous path.
+fn library_automation_needs_enrichment_job(tasks: &[String]) -> bool {
+    tasks.iter().any(|task| {
+        matches!(
+            task.as_str(),
+            "enrich" | "posters" | "nfo" | "normalize" | "tags" | "metadata"
+        )
+    })
 }
 
 #[tauri::command]
@@ -327,6 +384,21 @@ pub async fn ai_inference(
         db.and_then(|d| d.get_setting_data("ai_model").ok().flatten())
             .unwrap_or_else(|| DEFAULT_MODEL.to_string())
     });
+
+    // Fail fast with the exact enablement step when there is no token: the
+    // router requires an access token, so sending the request unauthenticated
+    // would only come back 401 after a wasted round trip.
+    let token = match token {
+        Some(token) if !token.trim().is_empty() => token,
+        _ => {
+            return Ok(serde_json::json!({
+                "status": "error",
+                "code": 401,
+                "message": router_error_message(401, &model_id, ""),
+                "model": model_id,
+            }));
+        }
+    };
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
@@ -359,11 +431,7 @@ pub async fn ai_inference(
         "max_tokens": 512
     }));
 
-    if let Some(t) = &token {
-        if !t.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", t));
-        }
-    }
+    req = req.header("Authorization", format!("Bearer {token}"));
 
     let resp = req
         .send()
@@ -376,7 +444,7 @@ pub async fn ai_inference(
         return Ok(serde_json::json!({
             "status": "error",
             "code": status.as_u16(),
-            "message": body,
+            "message": router_error_message(status.as_u16(), &model_id, &body),
             "model": model_id,
         }));
     }
@@ -914,8 +982,9 @@ fn merge_remote_metadata(
 mod tests {
     use super::{
         automation_tasks_from_prompt, classify_ai_query_prompt, is_adult_gather_candidate,
-        is_adult_library_item, metadata_sidecar_path, normalize_adult_provider_key,
-        normalize_provider_key, provider_check_report, should_prefer_remote_poster, AiQueryRoute,
+        is_adult_library_item, library_automation_needs_enrichment_job, metadata_sidecar_path,
+        normalize_adult_provider_key, normalize_provider_key, provider_check_report,
+        router_error_message, should_prefer_remote_poster, AiQueryRoute,
     };
 
     #[test]
@@ -1019,6 +1088,36 @@ mod tests {
             .to_string_lossy()
             .replace('/', "\\");
         assert!(path.ends_with(r"E:\Adult\scene-01.cinavault.json"));
+    }
+
+    #[test]
+    fn router_errors_are_plain_words_not_raw_bodies() {
+        let model = "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2";
+        let unauthorized = router_error_message(401, model, "{\"error\":\"invalid token\"}");
+        assert!(unauthorized.contains("HF token"), "{unauthorized}");
+        assert!(!unauthorized.contains("invalid token"), "{unauthorized}");
+        let payment = router_error_message(402, model, "{\"error\":\"credits exhausted\"}");
+        assert!(payment.contains("credits"), "{payment}");
+        assert!(!payment.contains("credits exhausted"), "{payment}");
+        let not_found = router_error_message(404, model, "");
+        assert!(not_found.contains(model), "{not_found}");
+        assert!(not_found.contains("not served"), "{not_found}");
+        let other = router_error_message(500, model, "Internal Server Error");
+        assert!(other.contains("500"), "{other}");
+    }
+
+    #[test]
+    fn library_automation_job_covers_enrichment_tasks_only() {
+        let enrichment = vec!["enrich".to_string(), "posters".to_string()];
+        assert!(library_automation_needs_enrichment_job(&enrichment));
+        let normalize = vec!["normalize".to_string()];
+        assert!(library_automation_needs_enrichment_job(&normalize));
+        let scan_only = vec!["scan".to_string()];
+        assert!(!library_automation_needs_enrichment_job(&scan_only));
+        let duplicates_only = vec!["duplicates".to_string()];
+        assert!(!library_automation_needs_enrichment_job(&duplicates_only));
+        let empty: Vec<String> = vec![];
+        assert!(!library_automation_needs_enrichment_job(&empty));
     }
 
     #[test]
