@@ -18,7 +18,7 @@
 ## Latest release
 
 The latest published installer set is the GitHub prerelease
-[`v2.1.7-beta-2`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-2)
+[`v2.1.7-beta-4`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-4)
 (Build 217): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
 Those installers are currently **unsigned** — Windows SmartScreen will warn on
 first run — because the Azure Artifact Signing secrets are not configured
@@ -29,7 +29,7 @@ once their pull request is merged and a new release is published.
 
 > Version-label note: the in-code release cycle in `build-version.json` and
 > the Tauri window title still reads "Beta 1", while the published GitHub
-> release is tagged `v2.1.7-beta-2`. This README deliberately uses the
+> release is tagged `v2.1.7-beta-4`. This README deliberately uses the
 > version and build number only, so it does not pick one label over the
 > other. Resolving that label mismatch needs a proper version-identity
 > change (and its drift-guard tests), not a docs edit, so it is flagged in
