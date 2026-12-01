@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read = (path) => fs.readFileSync(path, "utf8");
-const MODEL = "Qwen/Qwen3-4B-Instruct-2507";
+const MODEL = "huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2";
 
 test("CinaVault uses the verified efficient Hugging Face instruction model everywhere", () => {
   const ai = read("src-tauri/src/ai.rs");
