@@ -14,6 +14,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { classifyImage, VISION_MODEL_ID, type ImageSource, type LabelScore } from "./localVision.ts";
 import { titleSimilarity } from "./posterIdentification.ts";
+import { withTimeout, yieldToUI } from "./timeout.ts";
+
+/** Per-poster budget for the local CLIP analysis: one stuck poster must not stall the pass. */
+export const POSTER_ANALYSIS_TIMEOUT_MS = 60_000;
+/** Budget for the cloud read through the Hugging Face router. */
+export const POSTER_READ_TIMEOUT_MS = 60_000;
 
 /** Open-weights vision-language model reached through router.huggingface.co. */
 export const POSTER_READ_MODEL = "Qwen/Qwen3-VL-8B-Instruct";
@@ -189,6 +195,14 @@ function mapGroup<T extends Record<string, string>>(prompts: T, results: LabelSc
 
 /** Runs every CLIP prompt group on one image. The image embedding is computed once and cached. */
 export async function scorePoster(src: ImageSource, classify: Classifier = classifyImage): Promise<PosterScores> {
+  return withTimeout(
+    scorePosterWork(src, classify),
+    POSTER_ANALYSIS_TIMEOUT_MS,
+    "Poster analysis took too long — skipping this poster",
+  );
+}
+
+async function scorePosterWork(src: ImageSource, classify: Classifier): Promise<PosterScores> {
   const genrePrompts = Object.fromEntries(GENRES.map((genre) => [genre, genrePrompt(genre)]));
   const [kind, genre, mood, era] = await Promise.all([
     classify(src, Object.values(KIND_PROMPTS)),
@@ -196,13 +210,15 @@ export async function scorePoster(src: ImageSource, classify: Classifier = class
     classify(src, Object.values(MOOD_PROMPTS)),
     classify(src, Object.values(ERA_PROMPTS)),
   ]);
-  const tags = await Promise.all(
-    (Object.keys(TAG_PROMPTS) as (keyof typeof TAG_PROMPTS)[]).map(async (tag) => {
-      const pair = await classify(src, [TAG_PROMPTS[tag], TAG_NEUTRAL_PROMPT]);
-      const hit = pair.find((entry) => entry.label === TAG_PROMPTS[tag]);
-      return { label: tag, score: hit?.score ?? 0 };
-    }),
-  );
+  // Tags run one at a time with a yield between them: each classify is a
+  // main-thread WASM burst, and a tight loop of them freezes the UI.
+  const tags: LabelScore[] = [];
+  for (const tag of Object.keys(TAG_PROMPTS) as (keyof typeof TAG_PROMPTS)[]) {
+    const pair = await classify(src, [TAG_PROMPTS[tag], TAG_NEUTRAL_PROMPT]);
+    const hit = pair.find((entry) => entry.label === TAG_PROMPTS[tag]);
+    tags.push({ label: tag, score: hit?.score ?? 0 });
+    await yieldToUI();
+  }
   return {
     kind: mapGroup(KIND_PROMPTS, kind),
     genre: mapGroup(genrePrompts, genre),
@@ -280,7 +296,11 @@ export async function readPosterText(
   question: string = POSTER_READ_PROMPT,
 ): Promise<PosterRead | null> {
   try {
-    const result = await infer({ input: question, model: POSTER_READ_MODEL, imageUrl });
+    const result = await withTimeout(
+      infer({ input: question, model: POSTER_READ_MODEL, imageUrl }),
+      POSTER_READ_TIMEOUT_MS,
+      "Reading the poster text took too long",
+    );
     if (result?.status !== "success") return null;
     return parsePosterRead(result.message);
   } catch {
