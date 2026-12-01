@@ -1,1 +1,59 @@
-aW1wb3J0IGFzc2VydCBmcm9tICJub2RlOmFzc2VydC9zdHJpY3QiOwppbXBvcnQgZnMgZnJvbSAibm9kZTpmcyI7CmltcG9ydCB0ZXN0IGZyb20gIm5vZGU6dGVzdCI7Cgpjb25zdCByZWFkID0gKHBhdGgpID0+IGZzLnJlYWRGaWxlU3luYyhwYXRoLCAidXRmOCIpOwoKdGVzdCgiZW50aXJlLWxpYnJhcnkgY29udmVyc2lvbiBpcyBDaW5hVmF1bHQtb25seSBhbmQgcHJlc2VydmVzIHBvc3RlciBmaWxlcyIsICgpID0+IHsKICBjb25zdCBiYWNrZW5kID0gcmVhZCgic3JjLXRhdXJpL3NyYy9saWIucnMiKTsKICBjb25zdCBkYXRhYmFzZSA9IHJlYWQoInNyYy10YXVyaS9zcmMvZGIucnMiKTsKICBjb25zdCBkaWFnbm9zdGljcyA9IHJlYWQoInNyYy9jb21wb25lbnRzL3RhYnMvQUlEaWFnbm9zdGljc1RhYi50c3giKTsKICBhc3NlcnQubWF0Y2goYmFja2VuZCwgL2NvbnZlcnRfZW50aXJlX2xpYnJhcnlfdG9fYWR1bHQvKTsKICBhc3NlcnQubWF0Y2goYmFja2VuZCwgL21hcmtfY3VycmVudF9saWJyYXJ5X2FkdWx0Lyk7CiAgYXNzZXJ0Lm1hdGNoKGRhdGFiYXNlLCAvU0VUIG1lZGlhX3R5cGUgPSAnYWR1bHQnXHMrV0hFUkUgbG93ZXJcKHRyaW1cKG1lZGlhX3R5cGVcKVwpIDw+ICdhZHVsdCcvKTsKICBhc3NlcnQuZG9lc05vdE1hdGNoKGRhdGFiYXNlLCAvU0VUIG1lZGlhX3R5cGUgPSAnYWR1bHQnW147XSpwb3N0ZXJfcGF0aFxzKj1ccypOVUxMLyk7CiAgYXNzZXJ0Lm1hdGNoKGJhY2tlbmQsIC8icG9zdGVyX3JlZmVyZW5jZXNfcHJlc2VydmVkIjogdHJ1ZS8pOwogIGFzc2VydC5tYXRjaChiYWNrZW5kLCAvImZ1dHVyZV9pbXBvcnRzX2FmZmVjdGVkIjogZmFsc2UvKTsKICBhc3NlcnQubWF0Y2goYmFja2VuZCwgLyJwb3N0ZXJfZmlsZXNfZGVsZXRlZCI6IDAvKTsKICAvLyBUaGUgY29udmVyc2lvbiBydW5zIHRoZSBhZHVsdCBnYXRoZXIgaW5saW5lIGZvciBpdHMgb3duIHJlc3BvbnNlCiAgLy8gKHJlbmFtZWQgZ2F0aGVyX2FkdWx0X21ldGFkYXRhX3dvcmsgd2hlbiB0aGUgYmFja2dyb3VuZC1qb2IgcGF0dGVybgogIC8vIGxhbmRlZCk7IGl0IHJlZnVzZXMgdG8gcnVuIG9uIHRvcCBvZiBhIHJ1bm5pbmcgYmFja2dyb3VuZCBqb2IuCiAgYXNzZXJ0Lm1hdGNoKGJhY2tlbmQsIC9lbnJpY2htZW50OjpnYXRoZXJfYWR1bHRfbWV0YWRhdGFfd29ya1woYXBwXClcLmF3YWl0Lyk7CiAgYXNzZXJ0Lm1hdGNoKGRpYWdub3N0aWNzLCAvRXhpc3RpbmcgcG9zdGVyIGFuZCBiYWNrZHJvcCByZWZlcmVuY2VzIHdpbGwgYmUgcHJlc2VydmVkLyk7CiAgYXNzZXJ0Lm1hdGNoKGRpYWdub3N0aWNzLCAvRnV0dXJlIGltcG9ydHMgd2lsbCBjb250aW51ZSB0byB1c2Ugbm9ybWFsIGNsYXNzaWZpY2F0aW9uLyk7Cn0pOwoKdGVzdCgiYWR1bHQgaXRlbXMgbmV2ZXIgdXNlIHN0YW5kYXJkIG9yIGxvY2FsIG1ldGFkYXRhIGFuZCBhcnR3b3JrIGZhbGxiYWNrcyIsICgpID0+IHsKICBjb25zdCBlbnJpY2htZW50ID0gcmVhZCgic3JjLXRhdXJpL3NyYy9lbnJpY2htZW50LnJzIik7CiAgYXNzZXJ0LmRvZXNOb3RNYXRjaChlbnJpY2htZW50LCAvU291cmNlS2luZDo6QWR1bHRWaWRlb1xzKj0+XHMqZmV0Y2hfc3RhbmRhcmRfbWV0YWRhdGEvKTsKICBhc3NlcnQubWF0Y2goZW5yaWNobWVudCwgL3NvdXJjZV9raW5kICE9IFNvdXJjZUtpbmQ6OkFkdWx0VmlkZW8vKTsKICBjb25zdCBnYXRoZXIgPSBlbnJpY2htZW50Lm1hdGNoKC9wdWIgYXN5bmMgZm4gZ2F0aGVyX2FkdWx0X21ldGFkYXRhW1xzXFNdKj9cbn1cblxuI1xbY2ZnXCh0ZXN0XClcXS8pPy5bMF0gfHwgIiI7CiAgYXNzZXJ0LmRvZXNOb3RNYXRjaChnYXRoZXIsIC9sb2NhbF9zaWRlY2FyX2FydHdvcmtfbWF0Y2h8ZmV0Y2hfc3RhbmRhcmRfbWV0YWRhdGEvKTsKfSk7Cgp0ZXN0KCJIdWdnaW5nIEZhY2UgbW9kZWwgc2VsZWN0aW9uIGhhcyBhIGRlZGljYXRlZCB0b3AtbGV2ZWwgdGFiIiwgKCkgPT4gewogIGFzc2VydC5tYXRjaChyZWFkKCJzcmMvc3RvcmUvYXBwU3RvcmUudHMiKSwgLyJoZi1tb2RlbHMiLyk7CiAgYXNzZXJ0Lm1hdGNoKHJlYWQoInNyYy9jb21wb25lbnRzL1NpZGViYXIudHN4IiksIC9sYWJlbDogIkhGIE1vZGVscyIvKTsKICBhc3NlcnQubWF0Y2gocmVhZCgic3JjL0FwcC50c3giKSwgLyJoZi1tb2RlbHMiOiBIRk1vZGVsc1RhYi8pOwogIGNvbnN0IHRhYiA9IHJlYWQoInNyYy9jb21wb25lbnRzL3RhYnMvSEZNb2RlbHNUYWIudHN4Iik7CiAgYXNzZXJ0Lm1hdGNoKHRhYiwgL3B1YmxpYywgdW5nYXRlZCBtb2RlbHMvKTsKICBhc3NlcnQubWF0Y2godGFiLCAvUmVhc29uaW5nIG1vZGVscyBvbmx5Lyk7CiAgYXNzZXJ0Lm1hdGNoKHRhYiwgL1NhdmUgYW5kIFVzZSBTZWxlY3RlZCBNb2RlbC8pOwp9KTsKCnRlc3QoIkFJIGFnZW50IGV4cG9zZXMgYSBjb29wZXJhdGl2ZSBiYWNrZW5kIFN0b3AgY29udHJvbCIsICgpID0+IHsKICBhc3NlcnQubWF0Y2gocmVhZCgic3JjLXRhdXJpL3NyYy90YXNrX3Byb2dyZXNzLnJzIiksIC9wdWIgZm4gc3RvcF9haV9hZ2VudC8pOwogIGFzc2VydC5tYXRjaChyZWFkKCJzcmMtdGF1cmkvc3JjL3Rhc2tfcHJvZ3Jlc3MucnMiKSwgL0F0b21pY0Jvb2wvKTsKICBhc3NlcnQubWF0Y2gocmVhZCgic3JjL2NvbXBvbmVudHMvdGFicy9BSURpYWdub3N0aWNzVGFiLnRzeCIpLCAvU3RvcCBBSSBBZ2VudC8pOwogIGFzc2VydC5tYXRjaChyZWFkKCJzcmMtdGF1cmkvc3JjL2VucmljaG1lbnQucnMiKSwgL3Rhc2tfcHJvZ3Jlc3M6OnN0b3BfcmVxdWVzdGVkXChcKS8pOwp9KTsKCnRlc3QoImFsbCBXaW5kb3dzIHZlcnNpb24gc291cmNlcyBhcmUgc3luY2hyb25pemVkIGF0IHYyLjEuNyBCZXRhIDUgQnVpbGQgMjE3IiwgKCkgPT4gewogIGNvbnN0IG1hbmlmZXN0ID0gSlNPTi5wYXJzZShyZWFkKCJidWlsZC12ZXJzaW9uLmpzb24iKSk7CiAgYXNzZXJ0LmVxdWFsKG1hbmlmZXN0LnNlbWFudGljVmVyc2lvbiwgIjIuMS43Iik7CiAgYXNzZXJ0LmVxdWFsKG1hbmlmZXN0LmRpc3BsYXlCdWlsZCwgIjIxNyIpOwogIGFzc2VydC5lcXVhbChKU09OLnBhcnNlKHJlYWQoInBhY2thZ2UuanNvbiIpKS52ZXJzaW9uLCAiMi4xLjciKTsKICBhc3NlcnQubWF0Y2gocmVhZCgic3JjLXRhdXJpL0NhcmdvLnRvbWwiKSwgL3ZlcnNpb24gPSAiMlwuMVwuNyIvKTsKICBhc3NlcnQuZXF1YWwoSlNPTi5wYXJzZShyZWFkKCJzcmMtdGF1cmkvdGF1cmkuY29uZi5qc29uIikpLnZlcnNpb24sICIyLjEuNyIpOwogIGFzc2VydC5lcXVhbChKU09OLnBhcnNlKHJlYWQoInNyYy10YXVyaS90YXVyaS5tc3YxLmNvbmYuanNvbiIpKS52ZXJzaW9uLCAiMi4xLjciKTsKfSk7Cg==
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+const read = (path) => fs.readFileSync(path, "utf8");
+
+test("entire-library conversion is CinaVault-only and preserves poster files", () => {
+  const backend = read("src-tauri/src/lib.rs");
+  const database = read("src-tauri/src/db.rs");
+  const diagnostics = read("src/components/tabs/AIDiagnosticsTab.tsx");
+  assert.match(backend, /convert_entire_library_to_adult/);
+  assert.match(backend, /mark_current_library_adult/);
+  assert.match(database, /SET media_type = 'adult'\s+WHERE lower\(trim\(media_type\)\) <> 'adult'/);
+  assert.doesNotMatch(database, /SET media_type = 'adult'[^;]*poster_path\s*=\s*NULL/);
+  assert.match(backend, /"poster_references_preserved": true/);
+  assert.match(backend, /"future_imports_affected": false/);
+  assert.match(backend, /"poster_files_deleted": 0/);
+  // The conversion runs the adult gather inline for its own response
+  // (renamed gather_adult_metadata_work when the background-job pattern
+  // landed); it refuses to run on top of a running background job.
+  assert.match(backend, /enrichment::gather_adult_metadata_work\(app\)\.await/);
+  assert.match(diagnostics, /Existing poster and backdrop references will be preserved/);
+  assert.match(diagnostics, /Future imports will continue to use normal classification/);
+});
+
+test("adult items never use standard or local metadata and artwork fallbacks", () => {
+  const enrichment = read("src-tauri/src/enrichment.rs");
+  assert.doesNotMatch(enrichment, /SourceKind::AdultVideo\s*=>\s*fetch_standard_metadata/);
+  assert.match(enrichment, /source_kind != SourceKind::AdultVideo/);
+  const gather = enrichment.match(/pub async fn gather_adult_metadata[\s\S]*?\n}\n\n#\[cfg\(test\)\]/)?.[0] || "";
+  assert.doesNotMatch(gather, /local_sidecar_artwork_match|fetch_standard_metadata/);
+});
+
+test("Hugging Face model selection has a dedicated top-level tab", () => {
+  assert.match(read("src/store/appStore.ts"), /"hf-models"/);
+  assert.match(read("src/components/Sidebar.tsx"), /label: "HF Models"/);
+  assert.match(read("src/App.tsx"), /"hf-models": HFModelsTab/);
+  const tab = read("src/components/tabs/HFModelsTab.tsx");
+  assert.match(tab, /public, ungated models/);
+  assert.match(tab, /Reasoning models only/);
+  assert.match(tab, /Save and Use Selected Model/);
+});
+
+test("AI agent exposes a cooperative backend Stop control", () => {
+  assert.match(read("src-tauri/src/task_progress.rs"), /pub fn stop_ai_agent/);
+  assert.match(read("src-tauri/src/task_progress.rs"), /AtomicBool/);
+  assert.match(read("src/components/tabs/AIDiagnosticsTab.tsx"), /Stop AI Agent/);
+  assert.match(read("src-tauri/src/enrichment.rs"), /task_progress::stop_requested\(\)/);
+});
+
+test("all Windows version sources are synchronized at v2.1.7 Beta 5 Build 217", () => {
+  const manifest = JSON.parse(read("build-version.json"));
+  assert.equal(manifest.semanticVersion, "2.1.7");
+  assert.equal(manifest.displayBuild, "217");
+  assert.equal(JSON.parse(read("package.json")).version, "2.1.7");
+  assert.match(read("src-tauri/Cargo.toml"), /version = "2\.1\.7"/);
+  assert.equal(JSON.parse(read("src-tauri/tauri.conf.json")).version, "2.1.7");
+  assert.equal(JSON.parse(read("src-tauri/tauri.msv1.conf.json")).version, "2.1.7");
+});
