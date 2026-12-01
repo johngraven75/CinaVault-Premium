@@ -399,6 +399,49 @@ pub fn setup_vault(
     Ok(metadata)
 }
 
+/// Which copy of the library database an unlock should start from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionRecovery {
+    /// Decrypt the sealed database over the session file. The normal path
+    /// after an explicit lock or a graceful exit (which seals on the way
+    /// out), whenever the sealed copy is the freshest one.
+    RestoreSealed,
+    /// Keep the session database already on disk. It is newer than the
+    /// sealed copy — or the only copy — because the previous session ended
+    /// without sealing: a crash, a kill, or a build from before
+    /// seal-on-exit existed. That file holds the user's library, settings
+    /// and provider-key markers; deleting it (the old behaviour) is what
+    /// made first-run setup and saved API keys vanish on every relaunch.
+    KeepSession,
+    /// No database anywhere yet: a fresh vault. The caller creates it.
+    Fresh,
+}
+
+/// Decide the unlock recovery from the two files' modification times.
+/// The passphrase is always verified before this decision is acted on, so
+/// keeping a session copy never bypasses authentication.
+pub fn session_recovery(
+    sealed_modified: Option<std::time::SystemTime>,
+    session_modified: Option<std::time::SystemTime>,
+) -> SessionRecovery {
+    match (sealed_modified, session_modified) {
+        (Some(sealed), Some(session)) => {
+            if session > sealed {
+                SessionRecovery::KeepSession
+            } else {
+                SessionRecovery::RestoreSealed
+            }
+        }
+        (Some(_), None) => SessionRecovery::RestoreSealed,
+        (None, Some(_)) => SessionRecovery::KeepSession,
+        (None, None) => SessionRecovery::Fresh,
+    }
+}
+
+fn file_modified(path: &Path) -> Option<std::time::SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
 /// Decrypt the sealed database and artwork into the session directory.
 /// The caller swaps the live database connection to the session file after
 /// this succeeds. Wrong passphrase and tampered data both fail here, before
@@ -413,15 +456,34 @@ pub fn unlock_vault_files(
     let session_path = session_db_path(app_dir);
     fs::create_dir_all(session_dir(app_dir))
         .map_err(|e| format!("Could not create vault session directory: {e}"))?;
-    if sealed_db_path(app_dir).is_file() {
-        let sealed = fs::read(sealed_db_path(app_dir))
-            .map_err(|e| format!("Could not read sealed database: {e}"))?;
-        let plaintext = open_bytes(&key, &sealed, DB_AAD)?;
-        fs::write(&session_path, plaintext)
-            .map_err(|e| format!("Could not write session database: {e}"))?;
-    } else {
-        // Fresh vault: no sealed database yet. The caller creates it.
-        let _ = fs::remove_file(&session_path);
+    match session_recovery(
+        file_modified(&sealed_db_path(app_dir)),
+        file_modified(&session_path),
+    ) {
+        SessionRecovery::RestoreSealed => {
+            // Remove companions of any previous session image first: stale
+            // WAL frames belong to that image and must never be replayed
+            // into the freshly decrypted one.
+            for suffix in ["-wal", "-shm"] {
+                let companion = PathBuf::from(format!("{}{suffix}", session_path.display()));
+                let _ = fs::remove_file(&companion);
+            }
+            let sealed = fs::read(sealed_db_path(app_dir))
+                .map_err(|e| format!("Could not read sealed database: {e}"))?;
+            let plaintext = open_bytes(&key, &sealed, DB_AAD)?;
+            fs::write(&session_path, plaintext)
+                .map_err(|e| format!("Could not write session database: {e}"))?;
+        }
+        SessionRecovery::KeepSession => {
+            // The previous session ended without sealing (crash, kill, or
+            // an older build with no seal-on-exit). Its database — and any
+            // WAL beside it — is the freshest copy of the user's data.
+            // Keep it exactly as it is.
+        }
+        SessionRecovery::Fresh => {
+            // Fresh vault: no database yet. The caller creates it.
+            let _ = fs::remove_file(&session_path);
+        }
     }
     decrypt_artwork(app_dir, &key)?;
     session.key = Some(Zeroizing::new(key));
@@ -957,6 +1019,148 @@ mod tests {
         let metadata = read_metadata(&dir).unwrap();
         assert!(key_from_passphrase(&metadata, "test-passphrase-old").is_err());
         assert!(key_from_passphrase(&metadata, "test-passphrase-new").is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_recovery_decision_matrix() {
+        use std::time::{Duration, SystemTime};
+        let older = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let newer = SystemTime::UNIX_EPOCH + Duration::from_secs(2_000);
+        // Sealed only: restore it. Session only: it is the only copy of the
+        // user's data — keep it. Neither: fresh vault.
+        assert_eq!(
+            session_recovery(Some(older), None),
+            SessionRecovery::RestoreSealed
+        );
+        assert_eq!(
+            session_recovery(None, Some(older)),
+            SessionRecovery::KeepSession
+        );
+        assert_eq!(session_recovery(None, None), SessionRecovery::Fresh);
+        // Both present: whichever was written last is the live data. A
+        // session newer than the seal means the previous run ended without
+        // sealing (crash/kill/old build) and holds newer data.
+        assert_eq!(
+            session_recovery(Some(older), Some(newer)),
+            SessionRecovery::KeepSession
+        );
+        assert_eq!(
+            session_recovery(Some(newer), Some(older)),
+            SessionRecovery::RestoreSealed
+        );
+    }
+
+    fn write_session_db(dir: &Path, bytes: &[u8]) -> PathBuf {
+        let session_path = session_db_path(dir);
+        fs::create_dir_all(session_dir(dir)).unwrap();
+        fs::write(&session_path, bytes).unwrap();
+        session_path
+    }
+
+    #[test]
+    fn unlock_keeps_unsealed_session_database() {
+        // Regression test for the lost-setup bug: a vault that was set up
+        // and used but never explicitly locked has no sealed database. The
+        // next unlock must keep the session database — it holds the
+        // settings table (first_run_setup_complete) and the api_keys
+        // markers — instead of deleting it as "fresh".
+        let dir = temp_dir("keep-unsealed");
+        let mut setup_session = VaultSession::default();
+        setup_vault(
+            &dir,
+            &mut setup_session,
+            "test-passphrase-keep",
+            "test-passphrase-keep",
+        )
+        .unwrap();
+        let session_path = write_session_db(&dir, b"session-db-with-user-settings");
+        assert!(!sealed_db_path(&dir).is_file());
+
+        let mut session = VaultSession::default();
+        let returned = unlock_vault_files(&dir, &mut session, "test-passphrase-keep").unwrap();
+        assert_eq!(returned, session_path);
+        assert_eq!(
+            fs::read(&session_path).unwrap(),
+            b"session-db-with-user-settings",
+            "unsealed session database must survive unlock"
+        );
+        assert!(session.unlocked);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unlock_restores_sealed_when_session_is_older() {
+        let dir = temp_dir("restore-sealed");
+        let mut session = VaultSession::default();
+        setup_vault(
+            &dir,
+            &mut session,
+            "test-passphrase-seal",
+            "test-passphrase-seal",
+        )
+        .unwrap();
+        session.key = Some(Zeroizing::new(
+            key_from_passphrase(&read_metadata(&dir).unwrap(), "test-passphrase-seal").unwrap(),
+        ));
+        session.unlocked = true;
+        write_session_db(&dir, b"sealed-library-bytes");
+        lock_vault_files(&dir, &mut session).unwrap();
+        assert!(sealed_db_path(&dir).is_file());
+        assert!(!session_db_path(&dir).is_file());
+
+        // A stale session copy older than the seal must not win.
+        let session_path = write_session_db(&dir, b"stale-session-bytes");
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+        fs::File::options()
+            .write(true)
+            .open(&session_path)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+
+        let mut session = VaultSession::default();
+        unlock_vault_files(&dir, &mut session, "test-passphrase-seal").unwrap();
+        assert_eq!(fs::read(&session_path).unwrap(), b"sealed-library-bytes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unlock_keeps_session_newer_than_sealed() {
+        // Simulates a crash after unlock: the session database has newer
+        // data than the sealed copy and must be kept, not overwritten.
+        let dir = temp_dir("keep-newer");
+        let mut session = VaultSession::default();
+        setup_vault(
+            &dir,
+            &mut session,
+            "test-passphrase-crash",
+            "test-passphrase-crash",
+        )
+        .unwrap();
+        session.key = Some(Zeroizing::new(
+            key_from_passphrase(&read_metadata(&dir).unwrap(), "test-passphrase-crash").unwrap(),
+        ));
+        session.unlocked = true;
+        write_session_db(&dir, b"older-sealed-bytes");
+        lock_vault_files(&dir, &mut session).unwrap();
+
+        let session_path = write_session_db(&dir, b"newer-session-bytes-after-crash");
+        // Pin the session copy clearly newer than the seal: filesystem
+        // timestamp granularity alone could make the two look equal.
+        let future = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        fs::File::options()
+            .write(true)
+            .open(&session_path)
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
+        let mut session = VaultSession::default();
+        unlock_vault_files(&dir, &mut session, "test-passphrase-crash").unwrap();
+        assert_eq!(
+            fs::read(&session_path).unwrap(),
+            b"newer-session-bytes-after-crash"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
