@@ -17,7 +17,7 @@ use crate::vault::{
     vault_status as core_status, VaultStatus,
 };
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::AppState;
 
@@ -106,6 +106,57 @@ pub fn vault_lock(state: State<AppState>) -> Result<VaultStatus, String> {
     }
     let session = state.vault.lock().map_err(|e| e.to_string())?;
     Ok(core_status(&dir, &session))
+}
+
+/// Seal the vault as the app exits, so a normal quit persists everything
+/// the session wrote — settings, provider-key markers, the library — into
+/// the sealed store. Quitting used to skip the seal entirely, and the next
+/// unlock then had no sealed database to restore, which is why first-run
+/// setup and saved API keys never survived a relaunch.
+///
+/// Only an unlocked session is sealed. Quitting at the lock screen must
+/// leave a not-yet-unlocked session copy untouched so the next unlock can
+/// recover it, so a locked session returns without touching any file.
+pub fn seal_vault_on_exit(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let state = match app.try_state::<AppState>() {
+        Some(state) => state,
+        None => return,
+    };
+    let dir = state.app_data_dir.clone();
+    let should_seal = {
+        let session = match state.vault.lock() {
+            Ok(session) => session,
+            Err(_) => return,
+        };
+        session.unlocked && session.key.is_some()
+    };
+    if !should_seal {
+        return;
+    }
+    // Same order as vault_lock: checkpoint under the db lock, seal under
+    // the vault lock, then swap the live connection to the placeholder.
+    {
+        let db = match state.db.lock() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
+        let _ = db.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+    let mut session = match state.vault.lock() {
+        Ok(session) => session,
+        Err(_) => return,
+    };
+    if let Err(error) = lock_vault_files(&dir, &mut session) {
+        log::warn!("Vault seal on exit failed: {error}");
+        return;
+    }
+    drop(session);
+    if let Ok(mut db) = state.db.lock() {
+        if let Ok(placeholder) = Database::new(":memory:") {
+            *db = placeholder;
+        }
+    }
 }
 
 #[tauri::command]
