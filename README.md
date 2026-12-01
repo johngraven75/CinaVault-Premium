@@ -18,22 +18,25 @@
 ## Latest release
 
 The latest published installer set is the GitHub prerelease
-[`v2.1.7-beta-4`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-4)
+[`v2.1.7-beta-5`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-5)
 (Build 217): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
 Those installers are currently **unsigned** — Windows SmartScreen will warn on
 first run — because the Azure Artifact Signing secrets are not configured
 (see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)).
 
+Beta 5 fixes the AI features: every AI action now completes with results or
+fails fast with a plain-words error, the UI never locks up while AI work runs,
+and the chat agent defaults to the uncensored
+`huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` model (see
+[docs/LOCAL_AI.md](docs/LOCAL_AI.md)).
+
 Features in open pull requests are **not** in this release. They ship only
 once their pull request is merged and a new release is published.
 
-> Version-label note: the in-code release cycle in `build-version.json` and
-> the Tauri window title still reads "Beta 1", while the published GitHub
-> release is tagged `v2.1.7-beta-4`. This README deliberately uses the
-> version and build number only, so it does not pick one label over the
-> other. Resolving that label mismatch needs a proper version-identity
-> change (and its drift-guard tests), not a docs edit, so it is flagged in
-> the cleanup pull request instead of being silently renamed here.
+> Version-label note: the in-code release cycle in `build-version.json` reads
+> "Beta 5" and the published GitHub release is tagged `v2.1.7-beta-5` — the
+> labels match again (earlier releases shipped with `build-version.json`
+> still reading "Beta 1").
 
 ## Contents
 
@@ -57,7 +60,7 @@ once their pull request is merged and a new release is published.
 | **Unified library** | Local drives, NAS shares and cloud folders are scanned into one library, and each work appears once, shown as its best copy. |
 | **Metadata** | TMDB, OMDb and Fanart (with your keys); TVMaze, Cinemeta and others without keys; Kodi `.nfo` import and release-name cleanup. |
 | **Offline AI** | A bundled CLIP vision model identifies films and checks posters with no account, key or network ([docs](docs/LOCAL_AI.md)). |
-| **Holographic agent** | A 3D animated assistant that can search, play and manage the library. |
+| **Holographic agent** | A 3D animated assistant that can search, play and manage the library. Chat answers come from the Hugging Face router with the uncensored `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` model by default; that path needs an HF token plus Inference credits or PRO — free HF accounts get $0 monthly Inference credits (see [docs/LOCAL_AI.md](docs/LOCAL_AI.md)). |
 | **Built-in player** | Direct play when the file can be decoded, and on-the-fly H.264/AAC transcoding (with GPU encoders) when it can't. Resume, skip intro/credits, next up and gapless. |
 | **Media server** | An embedded HTTP server for LAN and remote devices, with accounts, API keys, a bandwidth cap, a cache layer and an optional relay or WireGuard tunnel. |
 | **Households** | Profiles with their own progress and watchlist, parental controls behind a PIN, an activity log and webhooks. |
