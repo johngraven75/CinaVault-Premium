@@ -16,6 +16,7 @@
 // app's first paint.
 
 import { cosineSimilarity, normalize, softmax } from "./visionMath.ts";
+import { withTimeout } from "./timeout.ts";
 
 export const VISION_MODEL_ID = "Xenova/clip-vit-base-patch32";
 export const VISION_MODEL_DTYPE = "q8" as const;
@@ -24,6 +25,14 @@ export const VISION_MODEL_REVISION = "d15189d7028b43f1d3e65039190477f6af591c2a";
 export const LOCAL_MODEL_PATH = "/models/";
 /** CLIP's learned logit scale (exp(4.6052) = 100). */
 export const CLIP_LOGIT_SCALE = 100;
+/** Whole-load budget: a load that never settles must fail fast, never poison the single flight. */
+export const VISION_LOAD_TIMEOUT_MS = 60_000;
+/** Budget for the bundled-weights probe and for WebGPU adapter detection. */
+export const VISION_ASSET_TIMEOUT_MS = 10_000;
+export const VISION_DEVICE_TIMEOUT_MS = 10_000;
+/** Plain-words error shown when the load times out. */
+export const VISION_LOAD_TIMEOUT_MESSAGE =
+  "Vision model took too long to load — check your connection and retry";
 
 export type VisionDevice = "webgpu" | "wasm";
 export type VisionState = "idle" | "loading" | "ready" | "error";
@@ -34,6 +43,8 @@ export interface VisionStatus {
   device: VisionDevice | null;
   modelSource: "bundled" | "remote" | null;
   error: string | null;
+  /** What the loader is doing right now ("Loading vision model…"); null when idle, ready or failed. */
+  progress: string | null;
 }
 
 export interface LabelScore {
@@ -43,7 +54,7 @@ export interface LabelScore {
 
 type TransformersModule = typeof import("@huggingface/transformers");
 
-interface VisionRuntime {
+export interface VisionRuntime {
   lib: TransformersModule;
   tokenizer: Awaited<ReturnType<TransformersModule["AutoTokenizer"]["from_pretrained"]>>;
   processor: Awaited<ReturnType<TransformersModule["AutoProcessor"]["from_pretrained"]>>;
@@ -99,7 +110,7 @@ const inflightImages = new Map<string, Promise<Float32Array>>();
 
 // ── Loader (single flight) ───────────────────────────────────────────────────
 
-const status: VisionStatus = { state: "idle", device: null, modelSource: null, error: null };
+const status: VisionStatus = { state: "idle", device: null, modelSource: null, error: null, progress: null };
 let runtimePromise: Promise<VisionRuntime> | null = null;
 let runtime: VisionRuntime | null = null;
 const listeners = new Set<(status: VisionStatus) => void>();
@@ -132,10 +143,16 @@ export function isVisionReady(): boolean {
 /**
  * True when `url` serves a real file. Dev servers and SPA hosts answer missing
  * paths with index.html (200, text/html), so HTML responses count as missing.
+ * A probe that stalls is treated as "not bundled" so the load can fall back
+ * to the remote weights instead of hanging; the whole-load timeout is the backstop.
  */
 async function assetExists(url: string): Promise<boolean> {
   try {
-    const response = await fetch(url, { method: "GET", cache: "no-store" });
+    const response = await withTimeout(
+      fetch(url, { method: "GET", cache: "no-store" }),
+      VISION_ASSET_TIMEOUT_MS,
+      `Checking for the bundled vision model took too long (${url})`,
+    );
     if (!response.ok) return false;
     const type = response.headers.get("content-type") ?? "";
     // Drain the small body; the caller only needs a yes/no.
@@ -155,7 +172,12 @@ async function detectDevice(): Promise<VisionDevice> {
   try {
     const gpu = (globalThis.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } })?.gpu;
     if (!gpu) return "wasm";
-    const adapter = await gpu.requestAdapter();
+    // A stuck requestAdapter() must not stall the load: fall back to WASM.
+    const adapter = await withTimeout(
+      gpu.requestAdapter(),
+      VISION_DEVICE_TIMEOUT_MS,
+      "Detecting the graphics device took too long",
+    );
     return adapter ? "webgpu" : "wasm";
   } catch {
     return "wasm";
@@ -168,6 +190,7 @@ async function configureEnvironment(lib: TransformersModule): Promise<"bundled" 
   env.allowRemoteModels = true;
   env.useBrowserCache = typeof caches !== "undefined";
 
+  setStatus({ progress: "Checking for bundled model…" });
   const bundled = await assetExists(`${LOCAL_MODEL_PATH}${VISION_MODEL_ID}/config.json`);
   // Only look locally when the weights were bundled; otherwise a dev server's
   // index.html fallback would be parsed as JSON and break loading.
@@ -193,9 +216,15 @@ async function configureEnvironment(lib: TransformersModule): Promise<"bundled" 
 async function loadRuntime(device: VisionDevice, lib: TransformersModule): Promise<VisionRuntime> {
   const revision = VISION_MODEL_REVISION;
   const options = { device, dtype: VISION_MODEL_DTYPE, revision };
-  const [tokenizer, processor, textModel, visionModel] = await Promise.all([
+  // Tokenizer + processor first (small), then the two model weights in
+  // parallel, so the status can say what is actually loading.
+  setStatus({ progress: "Loading tokenizer…" });
+  const [tokenizer, processor] = await Promise.all([
     lib.AutoTokenizer.from_pretrained(VISION_MODEL_ID, { revision }),
     lib.AutoProcessor.from_pretrained(VISION_MODEL_ID, { revision }),
+  ]);
+  setStatus({ progress: "Loading vision model…" });
+  const [textModel, visionModel] = await Promise.all([
     lib.CLIPTextModelWithProjection.from_pretrained(VISION_MODEL_ID, options),
     lib.CLIPVisionModelWithProjection.from_pretrained(VISION_MODEL_ID, options),
   ]);
@@ -203,9 +232,10 @@ async function loadRuntime(device: VisionDevice, lib: TransformersModule): Promi
 }
 
 async function createRuntime(): Promise<VisionRuntime> {
-  setStatus({ state: "loading", error: null });
+  setStatus({ state: "loading", error: null, progress: "Loading vision model…" });
   const lib = await import("@huggingface/transformers");
   const modelSource = await configureEnvironment(lib);
+  setStatus({ progress: "Detecting device…" });
   const preferred = await detectDevice();
   try {
     return await loadRuntime(preferred, lib);
@@ -218,19 +248,36 @@ async function createRuntime(): Promise<VisionRuntime> {
   }
 }
 
-/** Loads the model once; concurrent callers share the same promise. Rejects on failure. */
-export function ensureVision(): Promise<VisionRuntime> {
+/** Test seam for `ensureVision`: replaces the real model loader and/or the whole-load timeout. */
+export interface EnsureVisionOptions {
+  loader?: () => Promise<VisionRuntime>;
+  loadTimeoutMs?: number;
+}
+
+/**
+ * Loads the model once; concurrent callers share the same promise. Rejects on
+ * failure. The whole load is bounded by `VISION_LOAD_TIMEOUT_MS`: a load that
+ * never settles rejects with a plain-words timeout error, the single-flight
+ * promise is reset, and a later retry works.
+ */
+export function ensureVision(options: EnsureVisionOptions = {}): Promise<VisionRuntime> {
   if (runtime) return Promise.resolve(runtime);
   if (!runtimePromise) {
-    runtimePromise = createRuntime()
+    const loader = options.loader ?? createRuntime;
+    // The async wrapper turns a synchronously throwing loader into a rejection.
+    runtimePromise = withTimeout(
+      (async () => loader())(),
+      options.loadTimeoutMs ?? VISION_LOAD_TIMEOUT_MS,
+      VISION_LOAD_TIMEOUT_MESSAGE,
+    )
       .then((loaded) => {
         runtime = loaded;
-        setStatus({ state: "ready", device: loaded.device, error: null });
+        setStatus({ state: "ready", device: loaded.device, error: null, progress: null });
         return loaded;
       })
       .catch((error: unknown) => {
         runtimePromise = null; // allow a later retry
-        setStatus({ state: "error", error: error instanceof Error ? error.message : String(error) });
+        setStatus({ state: "error", error: error instanceof Error ? error.message : String(error), progress: null });
         throw error;
       });
   }
