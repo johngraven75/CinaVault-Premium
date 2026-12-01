@@ -57,6 +57,66 @@ test("release workflows contain the installer build step", () => {
   assert.ok(names.includes("Build Windows installers"), `found: ${names.join(", ")}`);
 });
 
+test("Windows installer retries only verified-download hash failures", { skip: !hasPwsh && "pwsh not installed" }, () => {
+  const { script } = pwshRunBlocks(fs.readFileSync(WORKFLOWS[1], "utf8"))
+    .find((block) => block.name === "Build Windows Installers");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cv-installer-retry-"));
+  const stub = path.join(dir, "npx.cjs");
+  const runner = path.join(dir, "build.ps1");
+  fs.writeFileSync(stub, `
+    const fs = require("node:fs");
+    const state = JSON.parse(fs.readFileSync(process.env.TEST_STATE, "utf8"));
+    state.args.push(process.argv.slice(2));
+    const result = state.results[state.args.length - 1];
+    fs.writeFileSync(process.env.TEST_STATE, JSON.stringify(state));
+    console.error(result.message);
+    process.exit(result.code);
+  `);
+  fs.writeFileSync(runner, `
+    $ErrorActionPreference = 'Stop'
+    function npx { & $env:NODE_EXE $env:NPX_STUB @args }
+    function Start-Sleep { param($Seconds) Write-Host "sleep $Seconds" }
+    ${script}
+  `);
+
+  const mismatch = { code: 1, message: "failed to bundle project: hash mismatch of downloaded file" };
+  const success = { code: 0, message: "built installers" };
+  const other = { code: 42, message: "compiler failed" };
+  try {
+    for (const [results, expectedCalls, succeeds] of [
+      [[success], 1, true],
+      [[mismatch, success], 2, true],
+      [[mismatch, mismatch, mismatch], 3, false],
+      [[other, success], 1, false],
+      [[mismatch, other, success], 2, false],
+    ]) {
+      const statePath = path.join(dir, "state.json");
+      fs.writeFileSync(statePath, JSON.stringify({ results, args: [] }));
+      const result = spawnSync("pwsh", ["-NoProfile", "-File", runner], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          NODE_EXE: process.execPath,
+          NPX_STUB: stub,
+          TEST_STATE: statePath,
+          CINAVAULT_SIGNING_CONFIG: "signing config.json",
+        },
+      });
+      const { args } = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      assert.equal(result.status === 0, succeeds, result.stdout + result.stderr);
+      assert.equal(args.length, expectedCalls, result.stdout + result.stderr);
+      for (const call of args) {
+        assert.deepEqual(call, [
+          "--no-install", "tauri", "build", "--target", "x86_64-pc-windows-msvc",
+          "--config", "signing config.json",
+        ]);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("every PowerShell step in the release workflows parses", { skip: !hasPwsh && "pwsh not installed" }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cv-pwsh-parse-"));
   const checker = path.join(dir, "parse.ps1");
