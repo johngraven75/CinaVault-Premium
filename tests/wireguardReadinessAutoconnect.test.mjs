@@ -7,7 +7,14 @@ const vpn = readFileSync("src-tauri/src/vpn.rs", "utf8");
 const profiles = readFileSync("src-tauri/src/vpn_profile_store.rs", "utf8");
 
 test("WireGuard UI gives truthful persistent readiness and verified-default feedback", () => {
-  assert.match(ui, /Official engine verified/);
+  // Readiness copy is three-state since the engine-source rework (cf36a8f):
+  // an official client verified under Program Files, a bundled-only engine
+  // (which must NOT be reported as an installed client), or nothing available.
+  // The original two-state label "Official engine verified" (78a99e4) claimed
+  // verification whenever anything was installed, bundled engine included.
+  assert.match(ui, /Official client installed and verified/);
+  assert.match(ui, /Bundled engine only — official client not installed/);
+  assert.match(ui, /Official engine unavailable/);
   assert.match(ui, /Install official WireGuard/);
   assert.match(ui, /role="alert"/);
   assert.match(ui, /vpn_select_default/);
