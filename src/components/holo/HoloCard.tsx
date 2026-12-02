@@ -34,6 +34,8 @@ export interface HoloCardProps {
   index?: number;
   selected?: boolean;
   onSelect?: () => void;
+  /** Invoked when the pointer enters or keyboard focus lands on the card (cinematic hero focus). */
+  onFocusItem?: () => void;
   /** Invoked when the Delete key is pressed while the card itself is focused. */
   onDeleteKey?: () => void;
   className?: string;
@@ -55,6 +57,7 @@ export default function HoloCard({
   index = 0,
   selected = false,
   onSelect,
+  onFocusItem,
   onDeleteKey,
   className = "",
 }: HoloCardProps): JSX.Element {
@@ -86,6 +89,7 @@ export default function HoloCard({
     reduceMotion || event.pointerType === "touch";
 
   const handlePointerEnter = (event: PointerEvent<HTMLElement>) => {
+    onFocusItem?.();
     const body = bodyRef.current;
     if (!body || trackingDisabled(event)) return;
     // Measure once per hover, not per frame, so tracking never forces layout.
@@ -135,6 +139,7 @@ export default function HoloCard({
         delay: reduceMotion ? 0 : staggerDelay(index),
       }}
       onClick={onSelect}
+      onFocus={onFocusItem}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}

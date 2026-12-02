@@ -8,6 +8,37 @@ export interface ThemePreset {
   description?: string;
 }
 
+/**
+ * Canonical color-token order shared by every preset. Compact presets
+ * list their values in this order instead of repeating all sixteen key
+ * names in a full object literal per theme.
+ */
+const THEME_COLOR_KEYS = [
+  "bg", "panel", "panel-2", "panel-3", "text", "subtext",
+  "accent", "accent-2", "accent-3", "gold", "row-a", "row-b",
+  "danger", "neon-1", "neon-2", "neon-3",
+] as const;
+
+/**
+ * Build a preset from its palette: the sixteen color values in
+ * THEME_COLOR_KEYS order, joined with "|" (no palette value contains
+ * the delimiter). Keeps each curated theme a single data row instead
+ * of a repeated sixteen-key object literal.
+ */
+function compactPreset(
+  id: string,
+  name: string,
+  description: string,
+  palette: string,
+): ThemePreset {
+  const values = palette.split("|");
+  const colors: Record<string, string> = {};
+  THEME_COLOR_KEYS.forEach((key, index) => {
+    colors[key] = values[index];
+  });
+  return { id, name, description, colors };
+}
+
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "vidhub_flagship",
@@ -185,6 +216,24 @@ export const THEME_PRESETS: ThemePreset[] = [
       "neon-3": "#ff4637",
     },
   },
+  compactPreset(
+    "obsidian",
+    "Obsidian",
+    "Cinematic skin: near-black glass, platinum text, and a cool silver-blue accent. The flagship dark room.",
+    "#050507|rgba(12, 13, 18, 0.9)|rgba(20, 22, 30, 0.82)|rgba(30, 33, 44, 0.72)|#f2f5f9|#9aa7b8|#9fc3ff|#5f83b8|#33507e|#d8c690|rgba(10, 11, 16, 0.74)|rgba(17, 19, 27, 0.68)|#ff5470|#eef4ff|#9fc3ff|#5f83b8",
+  ),
+  compactPreset(
+    "cinema",
+    "Cinema",
+    "Cinematic skin: deep oxblood velvet, warm ivory text, and a crimson-and-gold accent, like a classic picture palace.",
+    "#0d0508|rgba(28, 10, 16, 0.9)|rgba(40, 14, 22, 0.82)|rgba(56, 20, 30, 0.72)|#fdf3e7|#c9a58f|#ff5a48|#c22e2e|#8f1f2e|#ffc46b|rgba(24, 8, 13, 0.74)|rgba(36, 12, 19, 0.68)|#ff355f|#ffe9d6|#ff5a48|#ffc46b",
+  ),
+  compactPreset(
+    "midnight_gold",
+    "Midnight Gold",
+    "Cinematic skin: midnight navy glass with a brushed-gold accent and champagne highlights.",
+    "#060a18|rgba(10, 16, 34, 0.9)|rgba(15, 23, 46, 0.82)|rgba(22, 32, 60, 0.72)|#f7f1de|#a89e83|#f0b93e|#c78f1d|#8a5f10|#ffd873|rgba(8, 13, 28, 0.74)|rgba(13, 20, 40, 0.68)|#ff5470|#fff3cf|#f0b93e|#c78f1d",
+  ),
   {
     id: "kodi_estuary_cinema",
     name: "CinaVault Estuary",

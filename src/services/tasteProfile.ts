@@ -136,3 +136,47 @@ export async function loadTasteProfile(): Promise<TasteProfile | null> {
   const raw = await invoke<string | null>("get_setting", { key: TASTE_PROFILE_SETTING }).catch(() => null);
   return parseTasteProfile(raw);
 }
+
+/**
+ * "More like this" for a seed title: genre overlap with the seed does the
+ * similar-title work; the taste profile (when one exists) breaks ties
+ * toward what this viewer actually watches. Ranking sorts by overlap
+ * first and uses the combined score only within an overlap tier, so
+ * taste structurally cannot outrank a genre match. With no profile,
+ * genre overlap alone ranks — and with neither signal the result is
+ * empty rather than a fabricated list.
+ */
+export function rankMoreLikeThis(
+  profile: TasteProfile | null,
+  seed: MediaItem,
+  items: MediaItem[],
+  limit = 8,
+): MediaItem[] {
+  const seedGenres = new Set(splitGenres(seed.genre));
+  if (seedGenres.size === 0 && !profile) return [];
+  return items
+    .filter((candidate) =>
+      candidate !== seed &&
+      candidate.file_path !== seed.file_path &&
+      (candidate.id == null || seed.id == null || candidate.id !== seed.id),
+    )
+    .map((candidate) => {
+      const overlap = splitGenres(candidate.genre).filter((genre) => seedGenres.has(genre)).length;
+      const rawTaste = profile ? scoreCandidate(profile, candidate) : 0;
+      // Squash the taste signal into (-1, 1) so it can only break ties:
+      // one shared genre is worth 2, and taste plus the 0.5 same-type
+      // bonus stays below 1.5 combined, so taste can never outweigh a
+      // single genre overlap no matter how strong the profile is.
+      const taste = rawTaste / (1 + Math.abs(rawTaste));
+      const sameType = candidate.media_type === seed.media_type ? 0.5 : 0;
+      return { candidate, score: overlap * 2 + taste + sameType, overlap };
+    })
+    .filter(({ overlap, score }) => overlap > 0 || score > 0.5)
+    // Overlap is the primary key: a candidate sharing a genre with the
+    // seed always ranks above one that does not, whatever the profile
+    // says. The combined score (with its squashed taste term) only
+    // orders candidates inside the same overlap tier.
+    .sort((a, b) => b.overlap - a.overlap || b.score - a.score)
+    .slice(0, limit)
+    .map(({ candidate }) => candidate);
+}

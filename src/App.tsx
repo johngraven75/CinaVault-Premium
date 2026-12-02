@@ -1,5 +1,6 @@
 // Build 140 Futuristic Application Shell compatibility retained by Build 170.
 import "./styles/poster-card-standard.css";
+import "./styles/cinematic-skin.css";
 import "./styles/media-row-poster-final-fix.css";
 import "./styles/media-card-hard-fix.css";
 import "./styles/media-card-final-standard.css";
@@ -54,6 +55,7 @@ import { getPreferredMediaServer } from "./services/serverProvider";
 import { getEnabledCinaVaultFeatures } from "./features/cinavaultFeatureSuite";
 import { isFeatureOn, syncFeatureSettingsFromBackend } from "./features/featureFlags";
 import { useShellPreferences } from "./features/shellPreferences";
+import { useTvMode } from "./features/tvMode";
 import {
   ensurePermanentMediaPluginsAtStartup,
   initializePermanentMediaPluginsAtStartup,
@@ -516,6 +518,7 @@ export default function App(): JSX.Element {
   }, []);
 
   const shell = useShellPreferences(settings, featureSettings);
+  useTvMode();
   const CurrentTabComponent = TAB_COMPONENTS[activeTab];
 
   let workspaceContent: JSX.Element;

@@ -274,6 +274,20 @@ export default function SettingsTab() {
                 ))}
               </div>
 
+              <SectionHeader title="Cinematic Skin" desc="The forward-facing experience: lean-back layout and poster-driven accents" />
+              <ToggleRow
+                label="TV Mode (Lean-Back)"
+                desc="Ten-foot layout with large type, poster rails, and full arrow-key / remote navigation. Escape exits."
+                checked={isOn("tv_mode")}
+                onChange={() => toggle("tv_mode")}
+              />
+              <ToggleRow
+                label="Dynamic Accent from Poster"
+                desc="Derive the accent color from the focused title's artwork on the home screen"
+                checked={isOn("dynamic_accent")}
+                onChange={() => toggle("dynamic_accent")}
+              />
+
               <SectionHeader title="Window" desc="Window appearance settings" />
               <SettingRow
                 label="Window Opacity"
@@ -669,6 +683,8 @@ function ToggleRow({
 }) {
   return (
     <button
+      role="switch"
+      aria-checked={checked}
       onClick={onChange}
       className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
         checked

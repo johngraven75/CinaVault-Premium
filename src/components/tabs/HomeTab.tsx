@@ -59,6 +59,15 @@ import { loadUnifiedLibrary } from "../../services/unifiedLibrary";
 import { CopiesList, CopyCountBadge } from "../library/UnifiedCopies";
 import type { MediaCopyInfo } from "../../store/appStore";
 import DiscoveryShelves from "../discovery/DiscoveryShelves";
+import DetailExtras from "../discovery/DetailExtras";
+import MediaBadges from "../experience/MediaBadges";
+import CinematicBackdrop from "../experience/CinematicBackdrop";
+import {
+  dynamicAccentVars,
+  isDynamicAccentEnabled,
+  type RgbColor,
+} from "../../services/cinematicSkin";
+import { applyTheme } from "../../themes";
 import MoreLikeThis from "../discovery/MoreLikeThis";
 import PosterPreview from "../discovery/PosterPreview";
 import WatchlistButton from "../discovery/WatchlistButton";
@@ -162,12 +171,17 @@ function MediaPosterImage({
     return () => { active = false; };
   }, [path, directSrc]);
 
-  if (!imageSrc || failed) {
+  if (failed || !path) {
     return (
       <div className={fallbackClassName} data-poster-fallback="true">
         <Film size={fallbackSize} className="text-cv-subtext/30" />
       </div>
     );
+  }
+
+  if (!imageSrc) {
+    // Artwork is on its way: shimmer at the poster's aspect, never blank.
+    return <div className={`${fallbackClassName} cv-poster-shimmer`} data-poster-loading="true" aria-hidden="true" />;
   }
 
   return (
@@ -215,6 +229,7 @@ export default function HomeTab(): JSX.Element {
     addStatusMessage,
     currentTheme,
     featureSettings,
+    settings,
   } = useAppStore();
 
   const unifiedLibraryOn = useAppStore((state) => state.settings.unified_library !== "false");
@@ -234,6 +249,8 @@ export default function HomeTab(): JSX.Element {
   const [lookupItem, setLookupItem] = useState<MediaItem | null>(null);
   const [libraryLoadError, setLibraryLoadError] = useState<string | null>(null);
   const [unifiedView, setUnifiedView] = useState(false);
+  const [focusedItem, setFocusedItem] = useState<MediaItem | null>(null);
+  const [heroColor, setHeroColor] = useState<RgbColor | null>(null);
   const libraryLoadGenerationRef = useRef(0);
 
   const requestMediaPage = useCallback(
@@ -435,10 +452,51 @@ export default function HomeTab(): JSX.Element {
     return filterItemsByTitleInitial(items, titleInitialFilter);
   }, [activeShelf, displayableMediaItems, searchQuery, titleInitialFilter, typeFilter]);
 
-  const heroItem = selectedMedia || filteredItems[0] || null;
+  // The remembered focus item is a snapshot object: a metadata refresh
+  // replaces the library's copy, and a delete removes it outright, so
+  // the hero must resolve it against the live library instead of
+  // trusting the snapshot — otherwise hero actions (Quick Play, Check
+  // Metadata) point at stale or deleted media. Resolution matches by
+  // id, work key, or file path (a unified row represents a work under
+  // its representative file). While more pages are outstanding an
+  // unmatched item may simply not be loaded yet (shelf hover), so it is
+  // kept; once the whole library is in, absence means it was deleted.
+  const resolvedFocusedItem = useMemo(() => {
+    if (!focusedItem) return null;
+    const live = mediaItems.find(
+      (item) =>
+        (focusedItem.id != null && item.id === focusedItem.id) ||
+        (focusedItem.work_key != null && item.work_key === focusedItem.work_key) ||
+        item.file_path === focusedItem.file_path,
+    );
+    if (live) return live;
+    return libraryHasMore ? focusedItem : null;
+  }, [focusedItem, mediaItems, libraryHasMore]);
+
+  // An explicit selection outranks the remembered focus item: several
+  // selection paths (keyboard row activation, "More like this", detail
+  // extras) never update focusedItem, and the hero must stay in sync
+  // with the detail panel, which renders the selection. Hover/focus
+  // drives the hero while nothing is selected.
+  const heroItem = selectedMedia || resolvedFocusedItem || filteredItems[0] || null;
   const heroImageSrc = heroItem
     ? resolveMediaImageSrc(heroItem.backdrop_path || heroItem.poster_path)
     : undefined;
+
+  // Dynamic accent: while enabled, the focused poster's dominant color
+  // drives --cv-accent; turning it off (or leaving Home) restores the theme.
+  const dynamicAccentOn = isDynamicAccentEnabled(settings);
+  useEffect(() => {
+    if (!dynamicAccentOn || !heroColor) {
+      applyTheme(currentTheme);
+      return;
+    }
+    const root = document.documentElement;
+    for (const [name, value] of Object.entries(dynamicAccentVars(heroColor))) {
+      root.style.setProperty(name, value);
+    }
+    return () => applyTheme(currentTheme);
+  }, [dynamicAccentOn, heroColor, currentTheme]);
   const watchtimeHours = calculateWatchtimeHours(displayableMediaItems);
   const verifiedCount = filteredItems.filter((item) => item.verified).length;
   const movieCount = filteredItems.filter((item) => item.media_type === "movie").length;
@@ -502,8 +560,9 @@ export default function HomeTab(): JSX.Element {
       // delete, so the decrement always matches a real removed row.
       setLibraryOffset((offset) => Math.max(0, offset - 1));
       if (selectedMedia?.id === id) setSelectedMedia(null);
+      if (focusedItem?.id === id) setFocusedItem(null);
     },
-    [selectedMedia, setMediaItems, setSelectedMedia, setLibraryOffset],
+    [selectedMedia, focusedItem, setMediaItems, setSelectedMedia, setLibraryOffset, setFocusedItem],
   );
 
   const handleUnmatch = async (item: MediaItem) => {
@@ -589,14 +648,7 @@ export default function HomeTab(): JSX.Element {
     <div className="cyber-home space-y-5">
       <section className="cyber-hero">
         {isFeatureOn(featureSettings, "particle_bg") && <MeteorShower meteorCount={34} />}
-        {heroImageSrc && (
-          <div
-            key={heroImageSrc}
-            className="holo-hero-art"
-            style={{ backgroundImage: `url(${heroImageSrc})` }}
-          />
-        )}
-        <div className="absolute inset-0 z-[1] bg-[linear-gradient(90deg,rgba(5,5,10,0.95),rgba(5,5,10,0.52)_45%,rgba(5,5,10,0.82)),radial-gradient(circle_at_80%_22%,rgba(189,0,255,0.24),transparent_36%)]" />
+        <CinematicBackdrop imageSrc={heroImageSrc} onColor={setHeroColor} />
         <div className="relative z-10 grid min-h-[310px] gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col justify-end">
             <div className="cyber-eyebrow mb-2 flex items-center gap-2">
@@ -649,7 +701,7 @@ export default function HomeTab(): JSX.Element {
         <StatCard icon={Activity} label="System Status" value={libraryLoadError ? "Offline" : autoLoadingLibrary ? "Compiling" : "Nominal"} detail={`${verifiedCount} visible verified / ${movieCount} visible movies`} />
       </section>
 
-      <DiscoveryShelves skin="holo" onSelect={setSelectedMedia} />
+      <DiscoveryShelves skin="holo" onSelect={setSelectedMedia} onFocusItem={setFocusedItem} />
 
       <section className="cyber-control-core">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
@@ -701,7 +753,7 @@ export default function HomeTab(): JSX.Element {
           ) : libraryView === "card" ? (
             <div className="holo-grid">
               {filteredItems.map((item, index) => (
-                <MediaCard key={`${item.id || item.title}-${index}`} item={item} index={index} selected={selectedMedia !== null && (selectedMedia.id != null ? selectedMedia.id === item.id : selectedMedia === item)} checking={metadataCheckId === item.id} busy={cardActionId === item.id} onSelect={() => setSelectedMedia(item)} onPlay={() => void handlePlay(item)} onCheckMetadata={() => void handleCheckMetadata(item)} onUnmatch={() => void handleUnmatch(item)} onDelete={() => setPendingDelete(item)} onLookup={() => handleLookup(item)} />
+                <MediaCard key={`${item.id || item.title}-${index}`} item={item} index={index} selected={selectedMedia !== null && (selectedMedia.id != null ? selectedMedia.id === item.id : selectedMedia === item)} checking={metadataCheckId === item.id} busy={cardActionId === item.id} onSelect={() => setSelectedMedia(item)} onFocusItem={() => setFocusedItem(item)} onPlay={() => void handlePlay(item)} onCheckMetadata={() => void handleCheckMetadata(item)} onUnmatch={() => void handleUnmatch(item)} onDelete={() => setPendingDelete(item)} onLookup={() => handleLookup(item)} />
               ))}
             </div>
           ) : (
@@ -759,6 +811,7 @@ export default function HomeTab(): JSX.Element {
               <WatchlistButton item={selectedMedia} className="cyber-button" />
             </div>
             <MoreLikeThis item={selectedMedia} skin="holo" onSelect={setSelectedMedia} />
+            <DetailExtras item={selectedMedia} onSelect={setSelectedMedia} />
           </motion.aside>
         )}
         </AnimatePresence>
@@ -837,13 +890,14 @@ function TerminalLine({ label, value }: { label: string; value: string }): JSX.E
   return <div className="terminal-line"><span>{label}</span><strong>{value}</strong></div>;
 }
 
-function MediaCard({ item, index, selected, checking, busy, onSelect, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: { item: MediaItem; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }): JSX.Element {
+function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusItem, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: Readonly<{ item: MediaItem; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onFocusItem?: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }>): JSX.Element {
   return (
     <HoloCard
       label={`${item.title}${item.year ? ` (${item.year})` : ""}`}
       index={index}
       selected={selected}
       onSelect={onSelect}
+      onFocusItem={onFocusItem}
       onDeleteKey={onDelete}
       cornerMenu={
         <CardCornerMenu
@@ -860,6 +914,7 @@ function MediaCard({ item, index, selected, checking, busy, onSelect, onPlay, on
           <span className="flex flex-col items-start gap-1">
             <CopyCountBadge item={item} />
             {item.resolution && <span className="holo-badge is-res">{item.resolution}</span>}
+            <MediaBadges item={item} />
           </span>
           <span className="holo-badge-stack">
             {item.verified && <span className="holo-badge is-verified" title="Verified"><CheckCircle size={12} /></span>}
