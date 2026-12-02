@@ -237,6 +237,118 @@ pub fn local_ai_pull_cancel() -> Result<(), String> {
     Ok(())
 }
 
+// ── Model registry (config-driven) ──────────────────────────────────────
+//
+// The provider reads its model from this registry, mirroring
+// src/services/modelRegistry.ts (tests pin the two to the same default
+// id). Adding or swapping a model is a registry edit: id, display name,
+// capabilities (vision / thinking / tools) and download size. The first
+// entry is the out-of-the-box default.
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalModelEntry {
+    pub id: &'static str,
+    #[serde(rename = "displayName")]
+    pub display_name: &'static str,
+    pub vision: bool,
+    pub thinking: bool,
+    pub tools: bool,
+    #[serde(rename = "downloadGb")]
+    pub download_gb: f64,
+    pub notes: &'static str,
+}
+
+pub fn model_registry() -> Vec<LocalModelEntry> {
+    vec![
+        LocalModelEntry {
+            id: "huihui_ai/qwen3-vl-abliterated:8b-thinking",
+            display_name: "Qwen3-VL 8B Thinking (abliterated)",
+            vision: true,
+            thinking: true,
+            tools: true,
+            download_gb: 6.1,
+            notes: "Default. Free, open-weight, uncensored (abliterated) — vision, thinking and tool calling in one model; verified on the Ollama registry.",
+        },
+        LocalModelEntry {
+            id: "huihui_ai/qwen2.5-abliterated:7b",
+            display_name: "Qwen2.5 7B (abliterated)",
+            vision: false,
+            thinking: false,
+            tools: true,
+            download_gb: 4.7,
+            notes: "Text-only fallback for machines that cannot run the vision build. No poster/vision features while this is the active model.",
+        },
+    ]
+}
+
+pub fn default_model_entry() -> LocalModelEntry {
+    model_registry()
+        .into_iter()
+        .next()
+        .expect("registry always has a default entry")
+}
+
+#[tauri::command]
+pub fn local_ai_models() -> Result<Value, String> {
+    let entries = model_registry();
+    Ok(json!({
+        "default": DEFAULT_LOCAL_MODEL,
+        "models": entries,
+    }))
+}
+
+// ── Embeddings (semantic search) ────────────────────────────────────────
+
+/// Embed texts with the local model via Ollama's /api/embed endpoint.
+/// Returns the same structured shape as the chat path: on failure a
+/// status:"error" value with a machine-readable code
+/// (ollama_unavailable / local_model_missing) instead of an Err, so the
+/// frontend degrades to plain text search without parsing prose.
+#[tauri::command]
+pub async fn local_ai_embed(inputs: Vec<String>) -> Result<Value, String> {
+    let probe = probe().await;
+    if !probe.reachable {
+        return Ok(json!({
+            "status": "error",
+            "code": "ollama_unavailable",
+            "message": OLLAMA_UNAVAILABLE_MESSAGE,
+        }));
+    }
+    if !probe.model_installed {
+        return Ok(json!({
+            "status": "error",
+            "code": "local_model_missing",
+            "message": LOCAL_MODEL_MISSING_MESSAGE,
+        }));
+    }
+    if inputs.is_empty() {
+        return Ok(json!({ "status": "success", "model": DEFAULT_LOCAL_MODEL, "embeddings": [] }));
+    }
+    let client = http_client(Duration::from_secs(120))?;
+    let response = client
+        .post(format!("{OLLAMA_BASE_URL}/api/embed"))
+        .json(&json!({ "model": DEFAULT_LOCAL_MODEL, "input": inputs }))
+        .send()
+        .await
+        .map_err(|e| format!("Embedding request failed: {e}"))?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Ok(json!({
+            "status": "error",
+            "code": "embed_failed",
+            "message": format!("Ollama could not embed the text (HTTP {status}): {body}"),
+        }));
+    }
+    let data: Value = response.json().await.map_err(|e| e.to_string())?;
+    let embeddings = data.get("embeddings").cloned().unwrap_or_else(|| json!([]));
+    Ok(json!({
+        "status": "success",
+        "model": DEFAULT_LOCAL_MODEL,
+        "embeddings": embeddings,
+    }))
+}
+
 // ── Web tools (app layer) ────────────────────────────────────────────────
 
 fn web_tool_definitions() -> Value {
@@ -726,5 +838,20 @@ mod tests {
             image_base64_from_data_url("https://example.com/x.png"),
             None
         );
+    }
+
+    #[test]
+    fn registry_default_matches_the_provider_constant() {
+        let entry = default_model_entry();
+        assert_eq!(entry.id, DEFAULT_LOCAL_MODEL);
+        assert!(entry.vision && entry.thinking && entry.tools);
+        assert_eq!(entry.download_gb, LOCAL_MODEL_DOWNLOAD_GB);
+        // Every registry id is unique — a duplicate would make model
+        // resolution ambiguous.
+        let registry = model_registry();
+        let mut ids: Vec<&str> = registry.iter().map(|e| e.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), registry.len());
     }
 }
