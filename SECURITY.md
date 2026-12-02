@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 2.1.7 Build 217 (published as GitHub prerelease `v2.1.7-beta-2`) | Yes |
+| 2.1.7 Build 218 (published as GitHub prerelease `v2.1.7-beta-6`) | Yes |
 | All earlier builds | No |
 
 If you are on an earlier build, upgrade to the supported release before

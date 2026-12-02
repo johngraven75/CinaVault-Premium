@@ -20,8 +20,8 @@ with `package.json`, `package-lock.json`, the Tauri config, and the Cargo
 manifest (enforced by `tests/buildNumberDriftGuard.test.mjs`). Docs must
 not rename a release on their own.
 
-The earlier label mismatch is resolved as of v2.1.7-beta-5: `build-version.json`
-reads "Beta 5" and the published GitHub release is tagged `v2.1.7-beta-5`, and
+The earlier label mismatch is resolved: `build-version.json`
+reads "Beta 6" and the published GitHub release is tagged `v2.1.7-beta-6`, and
 the Tauri window title, the platform-parity contract and the release workflows
 carry the same identity (enforced by `tests/buildNumberDriftGuard.test.mjs`).
 

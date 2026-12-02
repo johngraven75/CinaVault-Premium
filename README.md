@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <b>v2.1.7 · Build 217</b> · Tauri 2 · Rust · React 19 · SQLite
+  <b>v2.1.7 · Build 218</b> · Tauri 2 · Rust · React 19 · SQLite
 </p>
 
 ---
@@ -18,24 +18,28 @@
 ## Latest release
 
 The latest published installer set is the GitHub prerelease
-[`v2.1.7-beta-5`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-5)
-(Build 217): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
+[`v2.1.7-beta-6`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-6)
+(Build 218): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
 Those installers are currently **unsigned** — Windows SmartScreen will warn on
 first run — because the Azure Artifact Signing secrets are not configured
 (see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)).
 
-Beta 5 fixes the AI features: every AI action now completes with results or
-fails fast with a plain-words error, the UI never locks up while AI work runs,
-and the chat agent defaults to the uncensored
-`huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` model (see
-[docs/LOCAL_AI.md](docs/LOCAL_AI.md)).
+Beta 6 fixes the vault unlock freeze: Beta 5 sealed the database and all
+artwork on exit, but its unlock then decrypted everything inline on the
+window's own thread, so a populated library sat at "Not Responding" after
+password entry. Unlock and the other vault operations now run on a background
+thread with live progress, artwork restores afterwards in the background (and
+on first display), and provider setup moved out of the unlock path. Beta 6
+also clears the Rust compiler warnings and includes everything in Beta 5: the
+AI fail-fast fixes and uncensored default model, the setup-retention and
+local-first AI work, the market-curve AI features, and the cinematic skin.
 
 Features in open pull requests are **not** in this release. They ship only
 once their pull request is merged and a new release is published.
 
 > Version-label note: the in-code release cycle in `build-version.json` reads
-> "Beta 5" and the published GitHub release is tagged `v2.1.7-beta-5` — the
-> labels match again (earlier releases shipped with `build-version.json`
+> "Beta 6" and the published GitHub release is tagged `v2.1.7-beta-6` — the
+> labels match (earlier releases shipped with `build-version.json`
 > still reading "Beta 1").
 
 ## Contents

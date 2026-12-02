@@ -3,8 +3,8 @@
   "contractId": "cinavault-platform-parity-v1",
   "reference": {
     "repository": "johngraven75/CinaVault-Premium",
-    "release": "v2.1.7-beta-5",
-    "displayName": "v2.1.7 Beta 5 Build 217",
+    "release": "v2.1.7-beta-6",
+    "displayName": "v2.1.7 Beta 6 Build 218",
     "semanticVersion": "2.1.7",
     "platform": "windows"
   },
