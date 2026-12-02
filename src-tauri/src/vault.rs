@@ -442,10 +442,20 @@ fn file_modified(path: &Path) -> Option<std::time::SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-/// Decrypt the sealed database and artwork into the session directory.
-/// The caller swaps the live database connection to the session file after
-/// this succeeds. Wrong passphrase and tampered data both fail here, before
+/// Decrypt the sealed database into the session directory. The caller
+/// swaps the live database connection to the session file after this
+/// succeeds. Wrong passphrase and tampered data both fail here, before
 /// any data is exposed.
+///
+/// Artwork is deliberately NOT decrypted here. Sealing on exit (since
+/// PR #207) means a real library can carry thousands of sealed posters;
+/// decrypting every one of them inside the unlock call is what froze the
+/// app after login in Beta 5 (the unlock command blocked until the whole
+/// library's artwork was restored). Artwork restoration is deferred:
+/// a cancellable background pass restores it after unlock, and
+/// `get_poster_data_url` restores any single file lazily on first
+/// display. Sealed files left unrestored are simply decrypted later —
+/// the vault stays fully recoverable either way.
 pub fn unlock_vault_files(
     app_dir: &Path,
     session: &mut VaultSession,
@@ -485,7 +495,6 @@ pub fn unlock_vault_files(
             let _ = fs::remove_file(&session_path);
         }
     }
-    decrypt_artwork(app_dir, &key)?;
     session.key = Some(Zeroizing::new(key));
     session.unlocked = true;
     Ok(session_path)
@@ -506,37 +515,67 @@ fn artwork_files(app_dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn decrypt_artwork(app_dir: &Path, key: &[u8; 32]) -> Result<(), String> {
-    // Decrypt to .tmp files first, then rename, so a failure does not leave
-    // a half-decrypted artwork directory behind.
-    let mut staged: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
-    for sealed_path in artwork_files(app_dir) {
-        let name = sealed_path
-            .file_name()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_string();
-        if !name.ends_with(SEALED_SUFFIX) {
-            continue;
-        }
-        let plain_name = name.trim_end_matches(SEALED_SUFFIX);
-        let plain_path = sealed_path.with_file_name(plain_name);
-        let tmp_path = sealed_path.with_extension("tmp-vault");
-        let sealed = fs::read(&sealed_path).map_err(|e| {
-            format!(
-                "Could not read sealed artwork {}: {e}",
-                sealed_path.display()
-            )
-        })?;
-        let plaintext = open_bytes(key, &sealed, FILE_AAD)?;
-        fs::write(&tmp_path, plaintext)
-            .map_err(|e| format!("Could not stage artwork {}: {e}", tmp_path.display()))?;
-        staged.push((sealed_path, plain_path, tmp_path));
+/// Sealed artwork files currently in the artwork directory, in restore
+/// order. Empty when nothing is waiting to be restored.
+pub fn sealed_artwork_files(app_dir: &Path) -> Vec<PathBuf> {
+    artwork_files(app_dir)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .and_then(OsStr::to_str)
+                .is_some_and(|name| name.ends_with(SEALED_SUFFIX))
+        })
+        .collect()
+}
+
+/// Restore one sealed artwork file to its plaintext name.
+///
+/// The plaintext is staged to a temp file and renamed over the target
+/// name, and the sealed copy is removed only after the rename lands, so
+/// an interruption at any point leaves the vault fully recoverable: the
+/// sealed file is still there to retry from, or the plaintext is already
+/// complete. Returns `Ok(true)` when this call restored the file,
+/// `Ok(false)` when there was nothing to do (not a sealed file, or the
+/// plaintext already exists — in which case the leftover sealed copy is
+/// dropped so the directory converges to the unlocked state).
+pub fn restore_artwork_file(key: &[u8; 32], sealed_path: &Path) -> Result<bool, String> {
+    let name = sealed_path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or("")
+        .to_string();
+    if !name.ends_with(SEALED_SUFFIX) {
+        return Ok(false);
     }
-    for (sealed_path, plain_path, tmp_path) in staged {
-        fs::rename(&tmp_path, &plain_path)
-            .map_err(|e| format!("Could not restore artwork {}: {e}", plain_path.display()))?;
-        let _ = fs::remove_file(&sealed_path);
+    let plain_name = name.trim_end_matches(SEALED_SUFFIX);
+    let plain_path = sealed_path.with_file_name(plain_name);
+    if plain_path.is_file() {
+        let _ = fs::remove_file(sealed_path);
+        return Ok(false);
+    }
+    let tmp_path = sealed_path.with_extension("tmp-vault");
+    let sealed = fs::read(sealed_path).map_err(|e| {
+        format!(
+            "Could not read sealed artwork {}: {e}",
+            sealed_path.display()
+        )
+    })?;
+    let plaintext = open_bytes(key, &sealed, FILE_AAD)?;
+    fs::write(&tmp_path, plaintext)
+        .map_err(|e| format!("Could not stage artwork {}: {e}", tmp_path.display()))?;
+    fs::rename(&tmp_path, &plain_path)
+        .map_err(|e| format!("Could not restore artwork {}: {e}", plain_path.display()))?;
+    let _ = fs::remove_file(sealed_path);
+    Ok(true)
+}
+
+/// Restore every sealed artwork file. Used by tests; production unlock
+/// defers to the background pass and lazy per-file restore instead (see
+/// `unlock_vault_files`).
+#[cfg(test)]
+fn decrypt_artwork(app_dir: &Path, key: &[u8; 32]) -> Result<(), String> {
+    for sealed_path in sealed_artwork_files(app_dir) {
+        restore_artwork_file(key, &sealed_path)?;
     }
     Ok(())
 }
@@ -1161,6 +1200,105 @@ mod tests {
             fs::read(&session_path).unwrap(),
             b"newer-session-bytes-after-crash"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unlock_leaves_artwork_sealed_for_deferred_restore() {
+        // Regression test for the Beta 5 unlock freeze: unlock used to
+        // decrypt every sealed artwork file inline, on the UI thread.
+        // Unlock must now restore only the database; artwork stays sealed
+        // until the background pass or a lazy per-file restore runs.
+        let dir = temp_dir("deferred-artwork");
+        let mut session = VaultSession::default();
+        setup_vault(
+            &dir,
+            &mut session,
+            "test-passphrase-deferred",
+            "test-passphrase-deferred",
+        )
+        .unwrap();
+        let key =
+            key_from_passphrase(&read_metadata(&dir).unwrap(), "test-passphrase-deferred").unwrap();
+        let art = dir.join(ARTWORK_DIR);
+        fs::create_dir_all(&art).unwrap();
+        fs::write(art.join("poster.jpg"), b"fake poster").unwrap();
+        session.key = Some(Zeroizing::new(key));
+        session.unlocked = true;
+        write_session_db(&dir, b"library-bytes-deferred");
+        lock_vault_files(&dir, &mut session).unwrap();
+        assert!(art.join("poster.jpg.vault").is_file());
+        assert!(!art.join("poster.jpg").is_file());
+
+        let mut session = VaultSession::default();
+        let session_path =
+            unlock_vault_files(&dir, &mut session, "test-passphrase-deferred").unwrap();
+        assert!(session.unlocked);
+        assert_eq!(fs::read(&session_path).unwrap(), b"library-bytes-deferred");
+        // The point of the fix: artwork is still sealed after unlock.
+        assert!(
+            art.join("poster.jpg.vault").is_file(),
+            "unlock must not decrypt artwork inline"
+        );
+        assert!(!art.join("poster.jpg").is_file());
+        assert_eq!(
+            sealed_artwork_files(&dir),
+            vec![art.join("poster.jpg.vault")]
+        );
+
+        // The deferred per-file restore still recovers it, byte for byte.
+        let key = session.key.as_deref().unwrap();
+        assert!(restore_artwork_file(key, &art.join("poster.jpg.vault")).unwrap());
+        assert_eq!(fs::read(art.join("poster.jpg")).unwrap(), b"fake poster");
+        assert!(!art.join("poster.jpg.vault").is_file());
+        assert!(sealed_artwork_files(&dir).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn interrupted_artwork_restore_leaves_files_recoverable() {
+        // A restore can be interrupted (stop request, lock, app kill) at
+        // any point. Two mid-states must both converge on retry:
+        //   1. a staged temp file left behind before the rename, and
+        //   2. the plaintext renamed into place but the sealed copy not
+        //      yet removed.
+        // Neither may lose or corrupt the artwork.
+        let dir = temp_dir("interrupted-restore");
+        let mut session = VaultSession::default();
+        setup_vault(
+            &dir,
+            &mut session,
+            "test-passphrase-interrupted",
+            "test-passphrase-interrupted",
+        )
+        .unwrap();
+        let key = key_from_passphrase(&read_metadata(&dir).unwrap(), "test-passphrase-interrupted")
+            .unwrap();
+        let art = dir.join(ARTWORK_DIR);
+        fs::create_dir_all(&art).unwrap();
+        fs::write(art.join("poster.jpg"), b"fake poster").unwrap();
+        seal_artwork(&dir, &key).unwrap();
+        let sealed_path = art.join("poster.jpg.vault");
+        assert!(sealed_path.is_file());
+
+        // Mid-state 1: a previous attempt died after staging its temp
+        // file (here: garbage bytes) but before the rename. The sealed
+        // file is untouched, and a retry restores the real bytes.
+        let tmp_path = sealed_path.with_extension("tmp-vault");
+        fs::write(&tmp_path, b"partial garbage from a killed restore").unwrap();
+        assert!(restore_artwork_file(&key, &sealed_path).unwrap());
+        assert_eq!(fs::read(art.join("poster.jpg")).unwrap(), b"fake poster");
+        assert!(!sealed_path.is_file());
+
+        // Mid-state 2: the rename landed but the process died before the
+        // sealed copy was removed. Retrying is a no-op that drops the
+        // leftover sealed copy and keeps the plaintext bytes.
+        seal_artwork(&dir, &key).unwrap();
+        assert!(sealed_path.is_file());
+        fs::write(art.join("poster.jpg"), b"fake poster").unwrap();
+        assert!(!restore_artwork_file(&key, &sealed_path).unwrap());
+        assert_eq!(fs::read(art.join("poster.jpg")).unwrap(), b"fake poster");
+        assert!(!sealed_path.is_file());
         let _ = fs::remove_dir_all(&dir);
     }
 }
