@@ -48,10 +48,10 @@ test("AI agent exposes a cooperative backend Stop control", () => {
   assert.match(read("src-tauri/src/enrichment.rs"), /task_progress::stop_requested\(\)/);
 });
 
-test("all Windows version sources are synchronized at v2.1.7 Beta 5 Build 217", () => {
+test("all Windows version sources are synchronized at v2.1.7 Beta 6 Build 218", () => {
   const manifest = JSON.parse(read("build-version.json"));
   assert.equal(manifest.semanticVersion, "2.1.7");
-  assert.equal(manifest.displayBuild, "217");
+  assert.equal(manifest.displayBuild, "218");
   assert.equal(JSON.parse(read("package.json")).version, "2.1.7");
   assert.match(read("src-tauri/Cargo.toml"), /version = "2\.1\.7"/);
   assert.equal(JSON.parse(read("src-tauri/tauri.conf.json")).version, "2.1.7");

@@ -12,8 +12,8 @@ const defectIds = new Set(contract.defectParity.map((entry) => entry.id));
 test("platform parity contract uses the current Windows Premium reference", () => {
   assert.equal(contract.schemaVersion, 1);
   assert.equal(contract.reference.repository, "johngraven75/CinaVault-Premium");
-  assert.equal(contract.reference.release, "v2.1.7-beta-5");
-  assert.equal(contract.reference.displayName, "v2.1.7 Beta 5 Build 217");
+  assert.equal(contract.reference.release, "v2.1.7-beta-6");
+  assert.equal(contract.reference.displayName, "v2.1.7 Beta 6 Build 218");
   assert.equal(contract.reference.semanticVersion, "2.1.7");
   assert.equal(contract.reference.platform, "windows");
   assert.deepEqual(contract.includedRepositories, [

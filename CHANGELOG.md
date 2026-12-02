@@ -14,6 +14,33 @@
   - **On-device taste profile** — recommendations from your own watch history (genre/type/decade affinities), computed and stored locally; no network calls.
   - **Config-driven model registry** — local models are registry entries (capabilities + size) in the front end and the Rust provider; swapping the default model is configuration, not code.
 
+## v2.1.7 Beta 6 · Build 218
+
+### Fixed
+
+- **The app no longer freezes after vault password entry.** Beta 5 sealed
+  the database and all artwork on every quit (the fix that stopped settings
+  and provider keys being wiped), but its unlock then decrypted the whole
+  database and every artwork file inline, inside a synchronous command on
+  the window's own thread — a populated library sat at "Not Responding" for
+  minutes. Unlock, lock, setup, passphrase change and backup export/import
+  now run on a background thread, and the vault screen shows live unlock
+  progress. Artwork restores after unlock as a cancellable background pass,
+  and any poster restores itself on first display; each file is written to
+  a temporary file and swapped in atomically, so an interrupted restore
+  leaves every file recoverable. Metadata-provider setup (credential-store
+  round-trips) moved out of the unlock path into the post-unlock background
+  phase.
+
+### Changed
+
+- **The Rust build is warning-free.** The local-AI model registry's default
+  entry is now consumed by the production `local_ai_models` command instead
+  of only by its test; the WireGuard MSI download constants and hash/signature
+  helpers are scoped to the Windows build and tests that actually use them
+  (the Windows WireGuard installer flow is unchanged); two never-called
+  non-Windows stub functions were removed. No behavior change.
+
 ## v2.1.7 Beta 5 · Build 217
 
 ### Fixed
