@@ -1,36 +1,71 @@
-# Local AI vision (poster and film identification)
+# Local AI (chat agent and vision)
 
-CinaVault identifies films and checks posters with a free AI model that runs inside the app. It needs no API key, no Hugging Face token, no account and no paid service, and it works on first launch with no setup.
+CinaVault's AI runs locally and free. The chat agent answers through a
+free, open-weight model served by Ollama on this PC — no account, no API
+key, no credits — and poster/film identification uses a bundled CLIP
+vision model inside the app. Both work with no setup beyond the one-time
+automatic model download described below.
 
-## Chat agent (Hugging Face router)
+## Chat agent (local Ollama model, default)
 
-The HoloAgent chat and the AI Diagnostics actions answer through the Hugging
-Face router — a different path from the offline vision below, and it is **not**
-free out of the box.
+- **Default model:** `huihui_ai/qwen3-vl-abliterated:8b-thinking` — one
+  model with all three traits the agent needs:
+  - **Uncensored:** an abliterated build of Qwen3-VL-8B-Thinking, so it
+    does not refuse adult metadata/poster work the way aligned models
+    can. (The publisher abliterated the text stack; the vision stack is
+    the base model's.)
+  - **Vision:** Qwen3-VL — text + image input, 256K context. Attached
+    images in the agent panel are answered by this model when it is
+    ready.
+  - **Thinking:** the Qwen3-VL "Thinking" reasoning edition. The
+    registry also lists the family as tool-capable, which the web tools
+    below rely on.
+  - Open-weight (Apache-2.0 lineage). Verified against the live Ollama
+    registry: the `:8b-thinking` tag is digest `bda3299c5a28`, a 6.1 GB
+    download — the same digest as the family's `:8b` and `:latest`.
+    The publisher asks for Ollama v0.12.7 or later.
+- **Preinstalled by download, not by bundling:** the weights are not in
+  the installer — 6.1 GB would multiply its size ~40×, and a single
+  asset that large exceeds GitHub's 2 GiB per-asset release limit.
+  Instead, the first time the assistant is used, CinaVault pulls the
+  model through Ollama automatically: progress shows on the activity
+  line, the chat's Cancel button stops the pull, and asking again
+  resumes it (Ollama keeps completed layers, so nothing downloads
+  twice). After that one download the agent works fully offline.
+- **If Ollama itself is missing:** the agent says so in plain words —
+  install Ollama free from https://ollama.com and open it — instead of
+  hanging. Nothing else is required: no token, no credits.
+- **Web tools (app layer):** the model does not browse. The app gives
+  it two tools — `web_search` (DuckDuckGo's keyless HTML endpoint) and
+  `web_fetch` (fetch a page, return readable text) — and runs them
+  itself when the model asks, up to four tool rounds per question.
+- **Timeouts:** the status probe allows 2 seconds, each local chat
+  request 300 seconds at the back end, and the front end keeps the
+  45-second ask budget with a Cancel button from the responsiveness
+  fix, so a slow machine reports a timeout in plain words instead of
+  freezing.
 
-- **Default model:** `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` — an
-  uncensored (abliterated) Qwen2.5-7B, chosen so the agent does not refuse
-  adult metadata/poster work the way the previous aligned Qwen3-4B default
-  could. The model can be changed in AI Configure / the HF Models tab; the
-  backend default, the diagnostics default and the seeded `ai_model` setting
-  all point at it.
-- **What it needs:** a free Hugging Face token **plus** Inference credits or
-  a PRO account. Free HF accounts get **$0 monthly Inference Providers
-  credits**, so a free token alone cannot run the chat agent. Without a token
-  the app fails fast with that explanation instead of sending a request that
-  can only come back 401; without credits the router answers 402 and the app
-  reports the credits step in plain words. The weights themselves are free
-  (Apache-2.0 lineage); the router time is what HF bills for.
-- **What works offline, with no token:** the local CLIP vision path below
-  (poster identification and verification), and the agent's local description
-  of an attached image. The cloud poster read (`Qwen/Qwen3-VL-8B-Instruct`)
-  needs a token and is skipped silently when there is none.
-- **Timeouts:** the backend inference call has a 30-second request timeout;
-  the frontend gives each chat/diagnostics action 45 seconds plus a Cancel
-  button. A request that exceeds its budget reports a timeout in plain words
-  and leaves the UI usable.
+## Chat agent (Hugging Face router, opt-in alternative)
 
-## Model
+The router path still exists for callers that name an HF model (AI
+Configure, the HF Models tab, the cloud poster read) and as a fallback
+when Ollama is absent but a token is configured. It is **not** free out
+of the box and is no longer the default.
+
+- **Default HF model:** `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2`.
+- **What it needs:** a free Hugging Face token **plus** Inference
+  credits or a PRO account. Free HF accounts get **$0 monthly Inference
+  Providers credits**, so a free token alone cannot run the router.
+  Without a token the app fails fast with that explanation instead of
+  sending a request that can only come back 401; without credits the
+  router answers 402 and the app reports the credits step in plain
+  words.
+- **What works offline, with no token:** everything in the local
+  sections — the Ollama chat agent above and the CLIP vision path
+  below. The cloud poster read (`Qwen/Qwen3-VL-8B-Instruct`) needs a
+  token and is skipped silently when there is none.
+
+## Local vision (poster and film identification)
 
 - **Model:** `Xenova/clip-vit-base-patch32`. This is OpenAI CLIP ViT-B/32 exported to ONNX with 8-bit quantization. MIT licensed.
 - **Files used:** `onnx/vision_model_quantized.onnx` (85 MB), `onnx/text_model_quantized.onnx` (61.5 MB), plus tokenizer and config JSON (about 2.2 MB). The total is about **149 MB**.

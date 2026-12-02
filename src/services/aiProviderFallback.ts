@@ -5,7 +5,7 @@ export type AiProviderStatus = {
   enabled: boolean;
 };
 
-export const DEFAULT_LOCAL_AI_MODEL = "cinavault-local-media-agent";
+export const DEFAULT_LOCAL_AI_MODEL = "huihui_ai/qwen3-vl-abliterated:8b-thinking";
 
 export function hasValidHuggingFaceToken(token?: string | null): boolean {
   return Boolean(
