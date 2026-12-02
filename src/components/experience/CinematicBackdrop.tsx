@@ -38,7 +38,11 @@ export default function CinematicBackdrop({
 
   // Crossfade: keep the outgoing layer mounted under the incoming one;
   // the CSS transition on opacity does the blend, then the old layer is
-  // dropped after the transition window.
+  // dropped after the transition window. The incoming layer is added —
+  // and activated — only once its artwork has actually loaded: activating
+  // on mount would run the fade over an empty layer while a slow image
+  // is still in flight, and the art would pop in when it arrived. A
+  // failed load never replaces the current artwork.
   useEffect(() => {
     if (!imageSrc) {
       setLayers([]);
@@ -47,21 +51,43 @@ export default function CinematicBackdrop({
       colorCallbackRef.current?.(null);
       return;
     }
-    keyRef.current += 1;
-    const layer = { src: imageSrc, key: keyRef.current };
-    setLayers((current) => [...current.slice(-1), layer]);
-    // Activate the new layer only after the browser has painted it in
-    // its inactive (opacity 0) state — activating in the same frame as
-    // the mount leaves nothing for the opacity transition to animate,
-    // and the artwork pops in instead of crossfading.
+    let cancelled = false;
+    let started = false;
+    let raf1 = 0;
     let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => setActiveKey(layer.key));
-    });
-    const timer = window.setTimeout(() => {
-      setLayers((current) => current.filter((entry) => entry.key === layer.key));
-    }, 950);
+    let timer = 0;
+    const start = () => {
+      if (cancelled || started) return;
+      started = true;
+      keyRef.current += 1;
+      const layer = { src: imageSrc, key: keyRef.current };
+      setLayers((current) => [...current.slice(-1), layer]);
+      // Activate the new layer only after the browser has painted it in
+      // its inactive (opacity 0) state — activating in the same frame as
+      // the mount leaves nothing for the opacity transition to animate,
+      // and the artwork pops in instead of crossfading.
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          if (!cancelled) setActiveKey(layer.key);
+        });
+      });
+      timer = window.setTimeout(() => {
+        if (!cancelled) {
+          setLayers((current) => current.filter((entry) => entry.key === layer.key));
+        }
+      }, 950);
+    };
+    const img = new Image();
+    img.onload = start;
+    img.onerror = () => {
+      // Keep the current artwork; a broken image never fades in.
+    };
+    img.src = imageSrc;
+    // Already complete (cached): the load event may never fire, so
+    // start immediately instead of waiting for it.
+    if (img.complete && img.naturalWidth > 0) start();
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
       window.clearTimeout(timer);

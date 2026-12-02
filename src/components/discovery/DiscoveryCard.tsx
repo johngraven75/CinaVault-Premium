@@ -85,6 +85,12 @@ export default function DiscoveryCard({
   const bloomEnabled = useAppStore((state) => isFeatureOn(state.featureSettings, "poster_hover")) && !compact;
   const [bloomOpen, setBloomOpen] = useState(false);
   const dwellRef = useRef<DwellTimer | null>(null);
+  // The bloom belongs to whichever input is still inside the card: it
+  // closes only when BOTH the pointer and keyboard focus have left —
+  // a mouse drifting off must not unmount a panel the keyboard is
+  // using, and tabbing away must not close one the pointer still holds.
+  const hoverRef = useRef(false);
+  const focusRef = useRef(false);
   useEffect(() => {
     dwellRef.current = createDwellTimer(PREVIEW_DWELL_MS, () => setBloomOpen(true));
     return () => dwellRef.current?.cancel();
@@ -96,20 +102,31 @@ export default function DiscoveryCard({
     dwellRef.current?.cancel();
     setBloomOpen(false);
   };
+  const closeBloomWhenBothLeft = () => {
+    if (!hoverRef.current && !focusRef.current) closeBloom();
+  };
   return (
     <article
       className={`cv-disc-card is-${skin} ${compact ? "is-compact" : ""}`}
       onMouseEnter={() => {
+        hoverRef.current = true;
         onFocusItem?.(item);
         armBloom();
       }}
-      onMouseLeave={closeBloom}
+      onMouseLeave={() => {
+        hoverRef.current = false;
+        closeBloomWhenBothLeft();
+      }}
       onFocus={() => {
+        focusRef.current = true;
         onFocusItem?.(item);
         armBloom();
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeBloom();
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          focusRef.current = false;
+          closeBloomWhenBothLeft();
+        }
       }}
     >
       {/* Covers the whole card so a click or Enter anywhere opens the title;

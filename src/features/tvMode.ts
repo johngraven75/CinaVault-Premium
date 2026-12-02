@@ -39,6 +39,16 @@ function usesNativeArrows(element: Element | null): boolean {
   return false;
 }
 
+/** Whether an element is actually on screen. offsetParent cannot be
+ *  the test: it is null for position:fixed elements (the agent orb,
+ *  fixed player chrome) that are fully visible and focusable. Client
+ *  rects + computed visibility are the robust pair — display:none
+ *  yields no rects, and visibility:hidden keeps rects but must not
+ *  receive focus. */
+function isShown(element: HTMLElement): boolean {
+  return element.getClientRects().length > 0 && window.getComputedStyle(element).visibility === "visible";
+}
+
 function visibleFocusable(): HTMLElement[] {
   // An open modal (aria-modal) owns the screen: scope navigation to its
   // subtree so background controls can't take focus behind it. If the
@@ -46,18 +56,18 @@ function visibleFocusable(): HTMLElement[] {
   // rather than stranding the remote.
   const modals = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].filter((element) => {
     const rect = element.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    return rect.width > 0 && rect.height > 0 && isShown(element);
   });
   const modal = modals.length > 0 ? modals[modals.length - 1] : null;
   if (modal && modal.querySelector(FOCUSABLE_SELECTOR)) {
     return [...modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && element.offsetParent !== null;
+      return rect.width > 0 && rect.height > 0 && isShown(element);
     });
   }
   return [...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((element) => {
     const rect = element.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 && element.offsetParent !== null;
+    return rect.width > 0 && rect.height > 0 && isShown(element);
   });
 }
 

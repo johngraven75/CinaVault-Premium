@@ -452,12 +452,33 @@ export default function HomeTab(): JSX.Element {
     return filterItemsByTitleInitial(items, titleInitialFilter);
   }, [activeShelf, displayableMediaItems, searchQuery, titleInitialFilter, typeFilter]);
 
+  // The remembered focus item is a snapshot object: a metadata refresh
+  // replaces the library's copy, and a delete removes it outright, so
+  // the hero must resolve it against the live library instead of
+  // trusting the snapshot — otherwise hero actions (Quick Play, Check
+  // Metadata) point at stale or deleted media. Resolution matches by
+  // id, work key, or file path (a unified row represents a work under
+  // its representative file). While more pages are outstanding an
+  // unmatched item may simply not be loaded yet (shelf hover), so it is
+  // kept; once the whole library is in, absence means it was deleted.
+  const resolvedFocusedItem = useMemo(() => {
+    if (!focusedItem) return null;
+    const live = mediaItems.find(
+      (item) =>
+        (focusedItem.id != null && item.id === focusedItem.id) ||
+        (focusedItem.work_key != null && item.work_key === focusedItem.work_key) ||
+        item.file_path === focusedItem.file_path,
+    );
+    if (live) return live;
+    return libraryHasMore ? focusedItem : null;
+  }, [focusedItem, mediaItems, libraryHasMore]);
+
   // An explicit selection outranks the remembered focus item: several
   // selection paths (keyboard row activation, "More like this", detail
   // extras) never update focusedItem, and the hero must stay in sync
   // with the detail panel, which renders the selection. Hover/focus
   // drives the hero while nothing is selected.
-  const heroItem = selectedMedia || focusedItem || filteredItems[0] || null;
+  const heroItem = selectedMedia || resolvedFocusedItem || filteredItems[0] || null;
   const heroImageSrc = heroItem
     ? resolveMediaImageSrc(heroItem.backdrop_path || heroItem.poster_path)
     : undefined;
@@ -539,8 +560,9 @@ export default function HomeTab(): JSX.Element {
       // delete, so the decrement always matches a real removed row.
       setLibraryOffset((offset) => Math.max(0, offset - 1));
       if (selectedMedia?.id === id) setSelectedMedia(null);
+      if (focusedItem?.id === id) setFocusedItem(null);
     },
-    [selectedMedia, setMediaItems, setSelectedMedia, setLibraryOffset],
+    [selectedMedia, focusedItem, setMediaItems, setSelectedMedia, setLibraryOffset, setFocusedItem],
   );
 
   const handleUnmatch = async (item: MediaItem) => {

@@ -7,11 +7,15 @@
 // row ranks the loaded library with rankMoreLikeThis: genre overlap with
 // the open title, tie-broken by the on-device taste profile from
 // services/tasteProfile; with no profile and no overlap it renders
-// nothing and the back-end MoreLikeThis row remains the only list.
+// nothing and the back-end MoreLikeThis row remains the only list. The
+// taste row is a similar-titles surface, so it honors the same
+// "Similar Titles" feature switch (similar_titles) as the back-end row;
+// the cast rail is not a similar-titles surface and stays independent.
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import { Clapperboard, Users } from "lucide-react";
 
+import { isFeatureOn } from "../../features/featureFlags";
 import { parseCastList } from "../../services/cinematicSkin";
 import { playMedia } from "../../services/playback";
 import {
@@ -47,10 +51,18 @@ export default function DetailExtras({
 }>): JSX.Element | null {
   const mediaItems = useAppStore((state) => state.mediaItems);
   const addStatusMessage = useAppStore((state) => state.addStatusMessage);
+  const similarTitlesOn = useAppStore((state) => isFeatureOn(state.featureSettings, "similar_titles"));
   const [profile, setProfile] = useState<TasteProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
 
   useEffect(() => {
+    // Switch off: no profile load and no row — the gate applies to the
+    // taste row's data as well as its rendering.
+    if (!similarTitlesOn) {
+      setProfile(null);
+      setProfileLoaded(true);
+      return;
+    }
     let active = true;
     setProfileLoaded(false);
     loadTasteProfile()
@@ -66,9 +78,9 @@ export default function DetailExtras({
     return () => {
       active = false;
     };
-  }, [item.id]);
+  }, [item.id, similarTitlesOn]);
 
-  const similar = profileLoaded ? rankMoreLikeThis(profile, item, mediaItems, 8) : [];
+  const similar = similarTitlesOn && profileLoaded ? rankMoreLikeThis(profile, item, mediaItems, 8) : [];
 
   const play = (entry: MediaItem) => {
     if (!canPlayMediaItem(entry)) {
@@ -83,7 +95,7 @@ export default function DetailExtras({
   return (
     <>
       <CastRail item={item} />
-      {similar.length > 0 && (
+      {similarTitlesOn && similar.length > 0 && (
         <section className="cv-taste-row" aria-label={`More like ${item.title} for your taste`}>
           <h4>
             <Clapperboard size={13} /> More like this

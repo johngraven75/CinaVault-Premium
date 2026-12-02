@@ -3,7 +3,8 @@
 // with the synopsis, key facts, honest badges, Continue Watching progress
 // and quick actions. It is a plain group, not a dialog — focus is never
 // trapped or moved; keyboard focus dwelling on the card opens it too, and
-// it closes when focus or the pointer leaves the card entirely.
+// it closes only when both the pointer and focus have left the card, so
+// it stays open while the bloom itself is hovered or focused.
 import type { JSX } from "react";
 import { Play } from "lucide-react";
 

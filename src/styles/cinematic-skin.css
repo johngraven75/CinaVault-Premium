@@ -308,6 +308,16 @@ html.cv-tv {
 html.cv-tv .cv-disc-card {
   width: min(210px, 100%);
 }
+/* In a shelf grid the card must fill its track, not fight it: tracks
+   grow to the TV card width and grid children take the track's width,
+   so a card can never stick out of its column on narrow screens. The
+   min(210px, 100%) rule above remains the guard for rail/flex rows. */
+html.cv-tv .cv-shelf-grid {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+html.cv-tv .cv-shelf-grid > .cv-disc-card {
+  width: auto;
+}
 html.cv-tv .holo-grid {
   gap: 22px;
 }

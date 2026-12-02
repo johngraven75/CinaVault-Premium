@@ -103,11 +103,20 @@ export function scrimAlphaForLuminance(luminance: number, target = 4.5): number 
 export function heroScrimGradient(color: RgbColor | null): string {
   const alpha = color ? scrimAlphaForLuminance(relativeLuminance(color)) : 0.72;
   const edge = Math.min(0.95, alpha + 0.18);
-  // The computed alpha is held flat across the whole hero-copy area and
-  // the fade to a lighter scrim starts only at 68% — past any hero text —
-  // so the AA contrast the alpha was solved for actually holds under the
-  // copy instead of weakening halfway across it.
-  return `linear-gradient(90deg, rgba(3,4,8,${edge.toFixed(2)}), rgba(3,4,8,${alpha.toFixed(2)}) 46%, rgba(3,4,8,${alpha.toFixed(2)}) 68%, rgba(3,4,8,${(alpha * 0.55).toFixed(2)}))`;
+  // Two layers, one guarantee: white hero copy reaches WCAG AA contrast
+  // everywhere it can sit. The horizontal layer holds the computed alpha
+  // flat across the hero-copy area — the fade to a lighter scrim starts
+  // only at 68%, past any hero text — so the AA contrast the alpha was
+  // solved for actually holds under the copy instead of weakening
+  // halfway across it. The vertical layer covers what a horizontal
+  // gradient cannot: the copy block is bottom-anchored (justify-end),
+  // so a bottom band at the full solved alpha — reached at 82% of the
+  // height and held to the bottom edge — guarantees the same contrast
+  // under the lowest copy lines at any horizontal position, including
+  // titles wide enough to cross the 68% fade.
+  const horizontal = `linear-gradient(90deg, rgba(3,4,8,${edge.toFixed(2)}), rgba(3,4,8,${alpha.toFixed(2)}) 46%, rgba(3,4,8,${alpha.toFixed(2)}) 68%, rgba(3,4,8,${(alpha * 0.55).toFixed(2)}))`;
+  const vertical = `linear-gradient(180deg, rgba(3,4,8,0) 34%, rgba(3,4,8,${alpha.toFixed(2)}) 82%)`;
+  return `${vertical}, ${horizontal}`;
 }
 
 /** Ambient glow color: the dominant color at a soft alpha for box-shadow/background use. */

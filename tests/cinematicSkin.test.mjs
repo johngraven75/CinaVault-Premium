@@ -66,6 +66,15 @@ test("the hero scrim guarantees WCAG AA contrast for white text", () => {
     heroScrimGradient({ r: 240, g: 240, b: 240 }),
     /rgba\(3,4,8,(0\.\d+)\) 46%, rgba\(3,4,8,\1\) 68%/,
   );
+  // A vertical layer holds the same solved alpha across the bottom band
+  // (the 82% stop), so bottom-anchored copy keeps AA contrast even where
+  // a wide title crosses the horizontal fade.
+  const gradient = heroScrimGradient({ r: 240, g: 240, b: 240 });
+  const verticalAlpha = gradient.match(/180deg, rgba\(3,4,8,0\) 34%, rgba\(3,4,8,(0\.\d+)\) 82%\)/);
+  assert.ok(verticalAlpha, gradient);
+  const horizontalAlpha = gradient.match(/rgba\(3,4,8,(0\.\d+)\) 46%/);
+  assert.ok(horizontalAlpha, gradient);
+  assert.equal(verticalAlpha[1], horizontalAlpha[1]);
 });
 
 test("dynamic accent clamps any poster color into the vivid band", () => {
@@ -99,6 +108,11 @@ test("badges come only from stored metadata fields", () => {
   // Plain HDR10 (no plus) earns the badge too.
   const hdr10 = deriveMediaBadges(item({ file_path: "/media/Movie.2024.HDR10.mkv" }));
   assert.deepEqual(hdr10.map((b) => b.id), ["hdr"]);
+  // …including as the final suffix of a path, with nothing after it.
+  const hdrSuffix = deriveMediaBadges(item({ file_path: "/media/Movie.hdr10" }));
+  assert.deepEqual(hdrSuffix.map((b) => b.id), ["hdr"]);
+  const hdrPlusSuffix = deriveMediaBadges(item({ file_path: "/media/Movie.HDR10+" }));
+  assert.deepEqual(hdrPlusSuffix.map((b) => b.id), ["hdr"]);
   const dv = deriveMediaBadges(item({ file_path: "/media/Movie.Dolby Vision.mkv" }));
   assert.deepEqual(dv.map((b) => b.id), ["hdr"]);
   // A watched 1080p SDR title earns no badges at all — nothing invented.
@@ -189,6 +203,26 @@ test("more-like-this ranks genre overlap and falls back gracefully without a pro
   const withTaste = rankMoreLikeThis(profile, seed, [comedy, horror]);
   assert.equal(withTaste[0].title, "Horror Pick");
   assert.ok(withTaste.some((entry) => entry.title === "Comedy Pick"));
+});
+
+test("more-like-this never lets taste outrank a genre match, even adversarially", () => {
+  // A stored profile with extreme affinities (deep love of comedy, deep
+  // dislike of horror) plus a same-type bonus for the non-matching
+  // candidate: under a pure combined-score sort the comedy would win on
+  // taste alone. Overlap is the primary sort key, so the genre match
+  // must still rank first.
+  const seed = media({ title: "Seed", genre: "Horror", media_type: "movie", file_path: "/media/seed2.mkv" });
+  const horrorShow = media({ title: "Horror Show", genre: "Horror", media_type: "show", file_path: "/media/hs.mkv" });
+  const comedyMovie = media({ title: "Comedy Movie", genre: "Comedy", media_type: "movie", file_path: "/media/cm.mkv" });
+  const adversarial = {
+    genreAffinity: { comedy: 200, horror: -200 },
+    typeAffinity: {},
+    decadeAffinity: {},
+    watchedCount: 40,
+    builtAt: "",
+  };
+  const ranked = rankMoreLikeThis(adversarial, seed, [comedyMovie, horrorShow]);
+  assert.deepEqual(ranked.map((entry) => entry.title), ["Horror Show", "Comedy Movie"]);
 });
 
 // ── Settings gates ───────────────────────────────────────────────────────
