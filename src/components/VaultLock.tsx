@@ -4,9 +4,16 @@
 // It never renders library data. After a successful unlock the app reloads,
 // because the backend swaps the live database connection to the decrypted
 // session database on unlock.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { setupVault, unlockVault } from "../services/vault";
 import type { VaultStatus } from "../services/vault";
+
+type MetadataTaskProgress = {
+  active: boolean;
+  task: string;
+  message: string;
+};
 
 export const VAULT_LOSS_WARNING =
   "If you lose your passphrase, your vault cannot be recovered. There is no backdoor, " +
@@ -25,12 +32,36 @@ export default function VaultLock({
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [statusLine, setStatusLine] = useState<string | null>(null);
 
   const isSetup = status.needsSetup;
 
+  // While the backend works, surface its live phase ("Verifying
+  // passphrase and restoring your library…") from the shared task
+  // progress slot. The unlock itself now runs off the UI thread, so
+  // this polling actually gets responses while it runs — before the
+  // fix, the whole window froze at this point instead.
+  useEffect(() => {
+    if (!busy) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void invoke<MetadataTaskProgress>("get_metadata_task_progress")
+        .then((progress) => {
+          if (active && progress.active && progress.task.startsWith("vault_")) {
+            setStatusLine(progress.message);
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [busy]);
+
   let submitLabel: string;
   if (busy) {
-    submitLabel = "Working…";
+    submitLabel = isSetup ? "Setting up vault…" : "Unlocking…";
   } else if (isSetup) {
     submitLabel = "Set up vault";
   } else {
@@ -40,6 +71,7 @@ export default function VaultLock({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    setStatusLine(null);
     setBusy(true);
     try {
       if (isSetup) {
@@ -102,6 +134,7 @@ export default function VaultLock({
         <button type="submit" disabled={busy}>
           {submitLabel}
         </button>
+        {busy && statusLine && <p role="status">{statusLine}</p>}
       </form>
       <p>
         Existing plaintext libraries are not encrypted by this screen. Use the

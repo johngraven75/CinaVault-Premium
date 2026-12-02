@@ -539,7 +539,20 @@ fn get_system_info() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn get_poster_data_url(state: tauri::State<AppState>, path: String) -> Result<String, String> {
+async fn get_poster_data_url(app: AppHandle, path: String) -> Result<String, String> {
+    // Async + spawn_blocking: this used to be a synchronous command, so
+    // every poster read + base64 encode ran on the main thread, and the
+    // first post-unlock render queued dozens of them behind the event
+    // loop (Hypothesis 2 of the Beta 5 freeze diagnosis).
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_poster_data_url_blocking(&state, &path)
+    })
+    .await
+    .map_err(|e| format!("Poster task failed: {e}"))?
+}
+
+fn get_poster_data_url_blocking(state: &AppState, path: &str) -> Result<String, String> {
     const MAX_POSTER_BYTES: u64 = 25 * 1024 * 1024;
     let requested = path.trim();
     if requested.is_empty() || requested.starts_with("http://") || requested.starts_with("https://")
@@ -563,6 +576,14 @@ fn get_poster_data_url(state: tauri::State<AppState>, path: String) -> Result<St
     }
 
     let candidate = std::path::Path::new(requested);
+    if !candidate.is_file() {
+        // The vault defers artwork restoration after unlock, so the
+        // plaintext poster may still be sealed. Restore this one file on
+        // demand (the background pass restores the rest). The restore
+        // holds the vault session lock, so it cannot interleave with a
+        // lock sealing the artwork again.
+        restore_sealed_artwork_for(state, candidate);
+    }
     let metadata =
         std::fs::metadata(candidate).map_err(|error| format!("Poster unavailable: {error}"))?;
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_POSTER_BYTES {
@@ -584,6 +605,37 @@ fn get_poster_data_url(state: tauri::State<AppState>, path: String) -> Result<St
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+/// Lazy single-file artwork restore for `get_poster_data_url`: when the
+/// requested plaintext file is missing but its sealed vault copy exists
+/// and the vault is unlocked, decrypt just that file. Best-effort — any
+/// failure is logged and the caller falls through to its normal
+/// "poster unavailable" error. The `.vault` sibling only exists if the
+/// vault itself sealed the file, and `restore_artwork_file`
+/// authenticates before writing anything, so a stray namesake file
+/// cannot be turned into a poster.
+fn restore_sealed_artwork_for(state: &AppState, plain_path: &std::path::Path) {
+    let sealed_path =
+        std::path::PathBuf::from(format!("{}{}", plain_path.display(), vault::SEALED_SUFFIX));
+    if !sealed_path.is_file() {
+        return;
+    }
+    let session = match state.vault.lock() {
+        Ok(session) => session,
+        Err(_) => return,
+    };
+    if !session.unlocked {
+        return;
+    }
+    if let Some(key) = session.key.as_deref() {
+        if let Err(error) = vault::restore_artwork_file(key, &sealed_path) {
+            log::warn!(
+                "Lazy artwork restore failed for {}: {error}",
+                plain_path.display()
+            );
+        }
+    }
 }
 
 #[tauri::command]
