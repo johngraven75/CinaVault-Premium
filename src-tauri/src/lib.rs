@@ -36,6 +36,7 @@ mod library_unify;
 mod local_ai;
 mod media_tools;
 mod media_vision;
+mod skip_detection;
 // Legacy module compiled without its #[tauri::command] attributes (see build.rs);
 // the newer guarded wrappers own the commands, so most of it is unreachable by design.
 #[allow(dead_code)]
@@ -465,6 +466,9 @@ pub fn run() {
             local_ai::local_ai_status,
             local_ai::local_ai_pull,
             local_ai::local_ai_pull_cancel,
+            local_ai::local_ai_models,
+            local_ai::local_ai_embed,
+            skip_detection::detect_skip_segments,
             media_vision::media_vision_pending,
             media_vision::media_vision_save,
             media_vision::media_vision_get,
