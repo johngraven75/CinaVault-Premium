@@ -12,11 +12,17 @@
 // bottom of the file.
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-/** The one out-of-the-box model. Verified on the Ollama registry:
- *  uncensored (abliterated) Qwen3-VL-8B-Thinking — vision + thinking +
- *  tool calling, 6.1 GB, same digest as the family's :8b / :latest. */
-export const LOCAL_AI_MODEL = "huihui_ai/qwen3-vl-abliterated:8b-thinking";
-export const LOCAL_AI_DOWNLOAD_GB = 6.1;
+import { DEFAULT_LOCAL_MODEL } from "./modelRegistry.ts";
+
+export { DEFAULT_LOCAL_MODEL, LOCAL_MODEL_REGISTRY, findLocalModel, resolveLocalModel } from "./modelRegistry.ts";
+export type { LocalModelCapabilities, LocalModelEntry } from "./modelRegistry.ts";
+
+/** The one out-of-the-box model — the registry default. Verified on the
+ *  Ollama registry: uncensored (abliterated) Qwen3-VL-8B-Thinking —
+ *  vision + thinking + tool calling, 6.1 GB, same digest as the family's
+ *  :8b / :latest. */
+export const LOCAL_AI_MODEL = DEFAULT_LOCAL_MODEL.id;
+export const LOCAL_AI_DOWNLOAD_GB = DEFAULT_LOCAL_MODEL.downloadGb;
 
 export const OLLAMA_INSTALL_MESSAGE =
   "The free local AI runs through Ollama, which isn't running on this PC. Install Ollama free from https://ollama.com and open it, then ask again — CinaVault downloads the AI model automatically. (Or add a Hugging Face token in AI Configure to use the cloud model instead.)";
