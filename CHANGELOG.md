@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- **The local AI now acts on the library, searches by meaning, and verifies itself** (see `docs/AI_FEATURES.md`). Six capabilities, all on-device and free (local inference):
+  - **Library-action agent tools** — plain-language requests perform real operations: library search/filter, user collections (create/add/list), and a cancellable background metadata-fix queue, wired into the HoloAgent.
+  - **Semantic search** — the local model embeds library items (title/metadata + poster descriptions) via Ollama `/api/embed`; queries rank by cosine similarity, with structured fallback to text search when the model is unavailable.
+  - **Vision-verified metadata** — a background pass checks each poster against its stored title/year with the local vision model; mismatches are flagged with confidence and a reason for review.
+  - **Local intro/credits detection** — ffmpeg black/silence detection over head/tail windows produces per-item skip segments with confidence for the player layer.
+  - **On-device taste profile** — recommendations from your own watch history (genre/type/decade affinities), computed and stored locally; no network calls.
+  - **Config-driven model registry** — local models are registry entries (capabilities + size) in the front end and the Rust provider; swapping the default model is configuration, not code.
+
 ## v2.1.7 Beta 5 · Build 217
 
 ### Fixed
