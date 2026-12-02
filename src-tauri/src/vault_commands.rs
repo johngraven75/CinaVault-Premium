@@ -17,7 +17,7 @@ use crate::vault::{
     vault_status as core_status, VaultStatus,
 };
 use std::path::PathBuf;
-use tauri::{Manager, State};
+use tauri::State;
 
 use crate::AppState;
 
@@ -152,7 +152,11 @@ pub fn seal_vault_on_exit(app: &tauri::AppHandle) {
         return;
     }
     drop(session);
-    if let Ok(mut db) = state.db.lock() {
+    {
+        let mut db = match state.db.lock() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
         if let Ok(placeholder) = Database::new(":memory:") {
             *db = placeholder;
         }
