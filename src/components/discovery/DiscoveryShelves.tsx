@@ -46,9 +46,11 @@ interface NewReleasesState {
 export default function DiscoveryShelves({
   skin,
   onSelect,
+  onFocusItem,
 }: {
   skin: DiscoverySkin;
   onSelect: (item: MediaItem) => void;
+  onFocusItem?: (item: MediaItem) => void;
 }): JSX.Element | null {
   const featureSettings = useAppStore((state) => state.featureSettings);
   const addStatusMessage = useAppStore((state) => state.addStatusMessage);
@@ -183,7 +185,7 @@ export default function DiscoveryShelves({
       <GenreRadio skin={skin} reloadKey={reloadKey} />
 
       {continueOn && continueItems.length > 0 && (
-        <Shelf title="Continue Watching" icon={History} items={continueItems} skin={skin} onSelect={onSelect} onPlay={playFrom("continue_watching", continueItems)} />
+        <Shelf title="Continue Watching" icon={History} items={continueItems} skin={skin} onSelect={onSelect} onFocusItem={onFocusItem} onPlay={playFrom("continue_watching", continueItems)} />
       )}
       {newReleasesOn && newReleases && newReleases.items.length > 0 && (
         <Shelf
@@ -194,6 +196,7 @@ export default function DiscoveryShelves({
           count={newReleases.count}
           skin={skin}
           onSelect={onSelect}
+          onFocusItem={onFocusItem}
           onPlay={playFrom("new_releases", newReleases.items)}
         />
       )}
@@ -206,6 +209,7 @@ export default function DiscoveryShelves({
           empty="Nothing played in the last 30 days yet. Titles you play will show up here."
           skin={skin}
           onSelect={onSelect}
+          onFocusItem={onFocusItem}
           onPlay={playFrom("trending", trendingShelf.items)}
         />
       )}
@@ -217,6 +221,7 @@ export default function DiscoveryShelves({
           empty="Watch, favorite or save a few titles and recommendations will appear here."
           skin={skin}
           onSelect={onSelect}
+          onFocusItem={onFocusItem}
           onPlay={playFrom("recommendations", recommended)}
         />
       )}
@@ -228,6 +233,7 @@ export default function DiscoveryShelves({
           empty="Use the bookmark button on any title to save it here."
           skin={skin}
           onSelect={onSelect}
+          onFocusItem={onFocusItem}
           onPlay={playFrom("watchlist", watchlistItems)}
         />
       )}
@@ -242,13 +248,14 @@ interface ShelfProps {
   skin: DiscoverySkin;
   onSelect: (item: MediaItem) => void;
   onPlay: (entry: ShelfItem) => void;
+  onFocusItem?: (item: MediaItem) => void;
   count?: number;
   note?: string | null;
   empty?: string;
   ref?: Ref<HTMLElement>;
 }
 
-function Shelf({ title, icon: Icon, items, skin, onSelect, onPlay, count, note, empty, ref }: ShelfProps): JSX.Element {
+function Shelf({ title, icon: Icon, items, skin, onSelect, onPlay, onFocusItem, count, note, empty, ref }: ShelfProps): JSX.Element {
   return (
     <section ref={ref} className={`cv-disc-shelf is-${skin}`} aria-label={title}>
       <header className="cv-disc-shelf__head">
@@ -261,7 +268,7 @@ function Shelf({ title, icon: Icon, items, skin, onSelect, onPlay, count, note, 
       {items.length ? (
         <ShelfRow label={title}>
           {items.map((entry) => (
-            <DiscoveryCard key={`${entry.item.work_key ?? entry.item.id ?? entry.item.file_path}`} entry={entry} skin={skin} onSelect={onSelect} onPlay={onPlay} />
+            <DiscoveryCard key={`${entry.item.work_key ?? entry.item.id ?? entry.item.file_path}`} entry={entry} skin={skin} onSelect={onSelect} onPlay={onPlay} onFocusItem={onFocusItem} />
           ))}
         </ShelfRow>
       ) : (
