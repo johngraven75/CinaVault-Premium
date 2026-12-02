@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Cinematic skin for the home experience** (see `docs/UI_SKIN.md`). A cinematic home hero whose backdrop crossfades to the focused title's artwork with an ambient glow sampled from the poster's dominant color and a WCAG-AA contrast scrim; the agent as a persistent corner orb with speaking/listening waveform states; a lean-back TV mode (persisted toggle, spatial arrow-key navigation, Escape exits); poster shimmer while artwork loads; a dwell-triggered hover preview bloom with synopsis, facts, progress and quick actions; honest 4K/HDR/New badges derived only from stored metadata; detail pages with a cast rail and a taste-profile "More like this" row; and three curated themes (Obsidian, Cinema, Midnight Gold) plus an optional dynamic accent derived from the focused poster.
+
 - **The local AI now acts on the library, searches by meaning, and verifies itself** (see `docs/AI_FEATURES.md`). Six capabilities, all on-device and free (local inference):
   - **Library-action agent tools** — plain-language requests perform real operations: library search/filter, user collections (create/add/list), and a cancellable background metadata-fix queue, wired into the HoloAgent.
   - **Semantic search** — the local model embeds library items (title/metadata + poster descriptions) via Ollama `/api/embed`; queries rank by cosine similarity, with structured fallback to text search when the model is unavailable.
