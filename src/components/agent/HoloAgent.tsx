@@ -58,6 +58,7 @@ import {
   localAiGate,
   pullLocalAiModel,
 } from "../../services/localAi";
+import { tryRunLibraryIntent } from "../../services/libraryAgentTools";
 import { TimeoutError, withTimeout } from "../../services/timeout";
 
 /** ask() never waits forever: the agent answers, fails fast, or is cancelled. */
@@ -304,6 +305,17 @@ export default function HoloAgent() {
           speak(seen);
         }
       } else {
+        // Library actions first: "find unwatched horror", "make a
+        // collection…", "fix posters for…" are executed by the app's
+        // library tools directly — no model round-trip, no download.
+        const libraryResult = await tryRunLibraryIntent(clean).catch(() => null);
+        if (session.current !== asked) return;
+        if (libraryResult) {
+          setActivity(null);
+          dispatch({ type: "answer" });
+          speak(libraryResult.summary);
+          return;
+        }
         // Local-first: make sure the free local model is ready before
         // asking. First use downloads it automatically — progress on the
         // activity line, Cancel stops it, asking again resumes it. When
