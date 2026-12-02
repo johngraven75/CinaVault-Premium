@@ -1,0 +1,344 @@
+/* CinaVault Premium — cinematic skin.
+   The forward-facing overhaul: crossfading hero backdrop with a
+   poster-color glow and contrast scrim, poster shimmer, honest badges,
+   the hover preview bloom, agent-orb waveform, cast/taste detail rows,
+   and the lean-back TV layout under html.cv-tv.
+   Animations use only transform and opacity (compositor-friendly). */
+
+/* ── Cinematic hero backdrop ─────────────────────────────────────────── */
+.cv-cine-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cv-cine-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 22%;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.cv-cine-layer.is-active {
+  opacity: 1;
+}
+.cv-cine-glow {
+  position: absolute;
+  inset: 0;
+  transition: background 0.9s ease;
+}
+.cv-cine-scrim {
+  position: absolute;
+  inset: 0;
+}
+
+/* ── Poster shimmer (artwork loading, never a blank tile) ────────────── */
+.cv-poster-shimmer {
+  position: relative;
+  overflow: hidden;
+  min-height: 100%;
+  background: linear-gradient(120deg, rgba(148, 184, 220, 0.08), rgba(148, 184, 220, 0.16));
+}
+.cv-poster-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(220, 240, 255, 0.14) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: cv-shimmer-sweep 1.4s ease-in-out infinite;
+}
+@keyframes cv-shimmer-sweep {
+  to { transform: translateX(100%); }
+}
+
+/* ── Honest badges ───────────────────────────────────────────────────── */
+.cv-media-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cv-media-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: #06121f;
+  background: var(--cv-accent, #9fc3ff);
+}
+.cv-media-badge.is-4k { background: var(--cv-gold, #ffd873); }
+.cv-media-badge.is-hdr { background: #c4a7ff; }
+.cv-media-badge.is-unwatched { background: #6bf2c1; }
+.cv-disc-badges {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  max-width: calc(100% - 12px);
+}
+
+/* ── Hover preview bloom ─────────────────────────────────────────────── */
+.cv-bloom {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  background: linear-gradient(180deg, rgba(4, 8, 16, 0.88), rgba(4, 8, 16, 0.96));
+  backdrop-filter: blur(6px);
+  animation: cv-bloom-in 0.18s ease-out;
+}
+@keyframes cv-bloom-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+.cv-bloom__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cv-bloom__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--cv-text, #f4fbff);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cv-bloom__meta {
+  margin: 0;
+  font-size: 10px;
+  color: var(--cv-subtext, #a7c8db);
+}
+.cv-bloom__synopsis {
+  margin: 0;
+  flex: 1;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--cv-text, #f4fbff);
+  opacity: 0.88;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cv-bloom__progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cv-bloom__progress-wrap .cv-disc-progress { flex: 1; }
+.cv-bloom__progress-label {
+  font-size: 9.5px;
+  white-space: nowrap;
+  color: var(--cv-subtext, #a7c8db);
+}
+.cv-bloom__actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cv-bloom__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(160, 200, 240, 0.35);
+  background: rgba(20, 32, 52, 0.8);
+  color: var(--cv-text, #f4fbff);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cv-bloom__action.is-primary {
+  background: var(--cv-accent, #9fc3ff);
+  border-color: transparent;
+  color: #06121f;
+}
+
+/* ── Agent orb presence ──────────────────────────────────────────────── */
+.cv-orb-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+.cv-orb-wave > span {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center;
+  animation: cv-orb-bar 0.9s ease-in-out infinite;
+}
+.cv-orb-wave > span:nth-child(1) { animation-delay: 0s; }
+.cv-orb-wave > span:nth-child(2) { animation-delay: 0.12s; }
+.cv-orb-wave > span:nth-child(3) { animation-delay: 0.24s; }
+.cv-orb-wave > span:nth-child(4) { animation-delay: 0.36s; }
+.cv-orb-wave > span:nth-child(5) { animation-delay: 0.48s; }
+.cv-orb-wave.is-listening > span { animation-duration: 1.3s; }
+@keyframes cv-orb-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+.cv-orb-ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+.holo-agent-orb.is-listening .cv-orb-ring,
+.holo-agent-orb.is-speaking .cv-orb-ring {
+  animation: cv-orb-pulse 1.8s ease-out infinite;
+}
+@keyframes cv-orb-pulse {
+  0% { opacity: 0.55; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+/* ── Detail extras: cast rail + taste row ────────────────────────────── */
+.cv-cast-rail,
+.cv-taste-row {
+  margin-top: 16px;
+  border-top: 1px solid rgba(120, 190, 230, 0.15);
+  padding-top: 12px;
+}
+.cv-cast-rail h4,
+.cv-taste-row h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cv-text, #f4fbff);
+}
+.cv-taste-row__note {
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-weight: 600;
+  color: var(--cv-subtext, #a7c8db);
+}
+.cv-cast-rail__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cv-cast-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 200, 240, 0.28);
+  background: rgba(16, 28, 46, 0.65);
+  font-size: 11px;
+  color: var(--cv-text, #f4fbff);
+}
+.cv-taste-row__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.cv-taste-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cv-taste-card__open {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cv-text, #f4fbff);
+}
+.cv-taste-card__poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.cv-taste-card__title {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cv-taste-card__year {
+  font-size: 9.5px;
+  color: var(--cv-subtext, #a7c8db);
+}
+.cv-taste-card__play {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(160, 200, 240, 0.35);
+  background: rgba(20, 32, 52, 0.8);
+  color: var(--cv-text, #f4fbff);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ── TV (lean-back) mode ─────────────────────────────────────────────── */
+html.cv-tv {
+  font-size: 19px;
+}
+html.cv-tv .cv-disc-card {
+  width: 210px;
+}
+html.cv-tv .holo-grid {
+  gap: 22px;
+}
+html.cv-tv .cv-disc-shelf {
+  margin-bottom: 34px;
+}
+html.cv-tv :focus {
+  outline: 3px solid var(--cv-accent, #9fc3ff);
+  outline-offset: 3px;
+}
+html.cv-tv .holo-card:focus,
+html.cv-tv .cv-disc-card:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cv-accent, #9fc3ff), 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+html.cv-tv .cyber-title {
+  letter-spacing: -0.01em;
+}
+
+/* ── Reduced motion ──────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .cv-poster-shimmer::after,
+  .cv-orb-wave > span,
+  .holo-agent-orb.is-listening .cv-orb-ring,
+  .holo-agent-orb.is-speaking .cv-orb-ring {
+    animation: none;
+  }
+  .cv-cine-layer { transition: none; }
+  .cv-bloom { animation: none; }
+}
+html.cv-reduce-motion .cv-poster-shimmer::after,
+html.cv-reduce-motion .cv-orb-wave > span {
+  animation: none;
+}
