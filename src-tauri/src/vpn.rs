@@ -197,7 +197,9 @@ const EXIT_POST_INSTALL_NOT_FOUND: i32 = 23;
 /// `scripts/prepare-wireguard.ps1`, which still defaults to
 /// `wireguard-amd64-1.1.msi`; bumping that script is a follow-up, not part
 /// of this runtime-install change (see MANIFEST.md).
+#[cfg(any(target_os = "windows", test))]
 const WIREGUARD_MSI_VERSION: &str = "1.1.1";
+#[cfg(any(target_os = "windows", test))]
 const WIREGUARD_MSI_URL: &str =
     "https://download.wireguard.com/windows-client/wireguard-amd64-1.1.1.msi";
 
@@ -217,10 +219,12 @@ const WIREGUARD_MSI_URL: &str =
 /// audit. When an official SHA-256 is ever published, set this to
 /// `Some("<64 lowercase hex>")` and the hash comparison below becomes a
 /// hard gate (mismatch -> exit 21, install never runs).
+#[cfg(any(target_os = "windows", test))]
 const WIREGUARD_MSI_EXPECTED_SHA256: Option<&str> = None;
 
 /// The MSI itself is a few MB; refuse anything implausibly large rather
 /// than writing an unbounded download to disk.
+#[cfg(any(target_os = "windows", test))]
 const WIREGUARD_MSI_MAX_BYTES: usize = 100 * 1024 * 1024;
 
 /// First Program Files `wireguard.exe` that passes the same
@@ -350,11 +354,6 @@ fn msi_signature_is_official(path: &std::path::Path) -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(not(target_os = "windows"))]
-fn msi_signature_is_official(_path: &std::path::Path) -> bool {
-    false
-}
-
 #[cfg(target_os = "windows")]
 fn sha256_hex_of_file(path: &std::path::Path) -> Result<String, String> {
     use sha2::Digest;
@@ -367,11 +366,6 @@ fn sha256_hex_of_file(path: &std::path::Path) -> Result<String, String> {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect())
-}
-
-#[cfg(not(target_os = "windows"))]
-fn sha256_hex_of_file(_path: &std::path::Path) -> Result<String, String> {
-    Err("SHA-256 hashing of the WireGuard MSI is only available on Windows".into())
 }
 
 /// Builds the script that installs a tunnel service, waits for it to run and
@@ -973,7 +967,8 @@ mod tests {
         msiexec_install_script, msiexec_outcome, pinned_hash_gate_passes, ps_literal,
         run_autoconnect_attempt, tunnel_error, EXIT_DOWNLOAD_FAILED, EXIT_MSI_INSTALL_FAILED,
         EXIT_NO_HANDSHAKE, EXIT_POST_INSTALL_NOT_FOUND, EXIT_SIGNATURE_OR_HASH_FAILED,
-        EXIT_UAC_DECLINED, WIREGUARD_MSI_EXPECTED_SHA256, WIREGUARD_MSI_URL, WIREGUARD_MSI_VERSION,
+        EXIT_UAC_DECLINED, WIREGUARD_MSI_EXPECTED_SHA256, WIREGUARD_MSI_MAX_BYTES,
+        WIREGUARD_MSI_URL, WIREGUARD_MSI_VERSION,
     };
     use std::sync::{
         atomic::{AtomicBool, Ordering},
@@ -1114,6 +1109,13 @@ mod tests {
         // here. Asserting None documents that gap instead of letting a
         // guessed hash slip in; see WIREGUARD_MSI_EXPECTED_SHA256.
         assert_eq!(WIREGUARD_MSI_EXPECTED_SHA256, None);
+    }
+
+    #[test]
+    fn msi_download_size_cap_is_pinned() {
+        // The Windows download path refuses anything larger than this
+        // rather than writing an unbounded download to disk.
+        assert_eq!(WIREGUARD_MSI_MAX_BYTES, 100 * 1024 * 1024);
     }
 
     #[test]
