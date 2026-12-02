@@ -486,7 +486,14 @@ export default function HoloAgent() {
         aria-label={open ? "Close the AI agent" : "Open the AI agent"}
         aria-expanded={open}
       >
-        <Sparkles size={20} />
+        {state.mood === "speaking" || state.mood === "listening" ? (
+          <span className={`cv-orb-wave is-${state.mood}`} aria-hidden="true">
+            <span /><span /><span /><span /><span />
+          </span>
+        ) : (
+          <Sparkles size={20} />
+        )}
+        <span className="cv-orb-ring" aria-hidden="true" />
       </button>
       <AnimatePresence>
         {open && (
