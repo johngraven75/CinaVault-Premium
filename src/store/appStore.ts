@@ -58,6 +58,8 @@ export interface MediaItem {
   poster_path?: string;
   backdrop_path?: string;
   genre?: string;
+  /** Cast names when metadata supplies them (NFO/provider); absent on most rows today. */
+  cast?: string[] | string;
   duration?: number;
   file_size?: number;
   resolution?: string;
