@@ -136,3 +136,36 @@ export async function loadTasteProfile(): Promise<TasteProfile | null> {
   const raw = await invoke<string | null>("get_setting", { key: TASTE_PROFILE_SETTING }).catch(() => null);
   return parseTasteProfile(raw);
 }
+
+/**
+ * "More like this" for a seed title: genre overlap with the seed does the
+ * similar-title work; the taste profile (when one exists) breaks ties
+ * toward what this viewer actually watches. With no profile, genre
+ * overlap alone ranks — and with neither signal the result is empty
+ * rather than a fabricated list.
+ */
+export function rankMoreLikeThis(
+  profile: TasteProfile | null,
+  seed: MediaItem,
+  items: MediaItem[],
+  limit = 8,
+): MediaItem[] {
+  const seedGenres = new Set(splitGenres(seed.genre));
+  if (seedGenres.size === 0 && !profile) return [];
+  return items
+    .filter((candidate) =>
+      candidate !== seed &&
+      candidate.file_path !== seed.file_path &&
+      (candidate.id == null || seed.id == null || candidate.id !== seed.id),
+    )
+    .map((candidate) => {
+      const overlap = splitGenres(candidate.genre).filter((genre) => seedGenres.has(genre)).length;
+      const taste = profile ? scoreCandidate(profile, candidate) : 0;
+      const sameType = candidate.media_type === seed.media_type ? 0.5 : 0;
+      return { candidate, score: overlap * 2 + taste + sameType, overlap };
+    })
+    .filter(({ overlap, score }) => overlap > 0 || score > 0.5)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ candidate }) => candidate);
+}
