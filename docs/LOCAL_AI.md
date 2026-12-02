@@ -138,3 +138,12 @@ after launch. It warms the model and then checks unverified library items that a
 - A poster that is clearly art for a different title is counted as mismatched.
 
 It never deletes or rewrites anything. To turn it off, set `ai_poster_autoverify` to `false`. The app CSP allows `'wasm-unsafe-eval'` so ONNX Runtime can compile its WASM.
+
+## Beyond chat
+
+The local provider also powers library-action agent tools, semantic
+search (Ollama `/api/embed`), vision-verified metadata, intro/credits
+detection, and on-device recommendations, and the model itself is
+chosen through the config-driven registry in
+`src/services/modelRegistry.ts` / `model_registry()` in
+`src-tauri/src/local_ai.rs`. See `docs/AI_FEATURES.md`.
