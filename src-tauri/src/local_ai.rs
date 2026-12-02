@@ -292,7 +292,7 @@ pub fn default_model_entry() -> LocalModelEntry {
 pub fn local_ai_models() -> Result<Value, String> {
     let entries = model_registry();
     Ok(json!({
-        "default": DEFAULT_LOCAL_MODEL,
+        "default": default_model_entry().id,
         "models": entries,
     }))
 }
