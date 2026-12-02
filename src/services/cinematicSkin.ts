@@ -103,7 +103,11 @@ export function scrimAlphaForLuminance(luminance: number, target = 4.5): number 
 export function heroScrimGradient(color: RgbColor | null): string {
   const alpha = color ? scrimAlphaForLuminance(relativeLuminance(color)) : 0.72;
   const edge = Math.min(0.95, alpha + 0.18);
-  return `linear-gradient(90deg, rgba(3,4,8,${edge.toFixed(2)}), rgba(3,4,8,${alpha.toFixed(2)}) 46%, rgba(3,4,8,${(alpha * 0.55).toFixed(2)}))`;
+  // The computed alpha is held flat across the whole hero-copy area and
+  // the fade to a lighter scrim starts only at 68% — past any hero text —
+  // so the AA contrast the alpha was solved for actually holds under the
+  // copy instead of weakening halfway across it.
+  return `linear-gradient(90deg, rgba(3,4,8,${edge.toFixed(2)}), rgba(3,4,8,${alpha.toFixed(2)}) 46%, rgba(3,4,8,${alpha.toFixed(2)}) 68%, rgba(3,4,8,${(alpha * 0.55).toFixed(2)}))`;
 }
 
 /** Ambient glow color: the dominant color at a soft alpha for box-shadow/background use. */
@@ -128,14 +132,63 @@ export function rgbToHsl(color: RgbColor): { h: number; s: number; l: number } {
   return { h, s, l };
 }
 
+/** Converts HSL (h in degrees, s and l in 0..1) to an 8-bit RGB color. */
+export function hslToRgb(h: number, s: number, l: number): RgbColor {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hue < 60) {
+    r = c;
+    g = x;
+  } else if (hue < 120) {
+    r = x;
+    g = c;
+  } else if (hue < 180) {
+    g = c;
+    b = x;
+  } else if (hue < 240) {
+    g = x;
+    b = c;
+  } else if (hue < 300) {
+    r = x;
+    b = c;
+  } else {
+    r = c;
+    b = x;
+  }
+  return {
+    r: Math.round((r + m) * 255),
+    g: Math.round((g + m) * 255),
+    b: Math.round((b + m) * 255),
+  };
+}
+
 /**
- * A usable accent from any poster color: hue preserved, saturation and
- * lightness clamped into the vivid-but-readable band the skin uses.
+ * Luminance floor for the dynamic accent: the skin's dark foreground
+ * text sits on accent-filled controls, and keeping that pairing at
+ * WCAG AA (4.5:1 against near-black text) needs the accent's relative
+ * luminance at ≈0.181 or above; 0.19 leaves a small safety margin.
+ */
+const MIN_ACCENT_LUMINANCE = 0.19;
+
+/**
+ * A usable accent from any poster color: hue preserved, saturation
+ * clamped into the vivid band, and lightness starting at 62% but walked
+ * up until the accent is luminous enough for dark text on top of it —
+ * blue-heavy hues at 62% are far too dark on their own.
  */
 export function accentCssFromColor(color: RgbColor): string {
   const { h, s } = rgbToHsl(color);
   const sat = Math.min(0.92, Math.max(0.55, s));
-  return `hsl(${Math.round(h)}, ${Math.round(sat * 100)}%, 62%)`;
+  let light = 0.62;
+  while (light < 0.92 && relativeLuminance(hslToRgb(h, sat, light)) < MIN_ACCENT_LUMINANCE) {
+    light = Math.min(0.92, light + 0.02);
+  }
+  return `hsl(${Math.round(h)}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)`;
 }
 
 /** CSS variables the dynamic accent overrides on the document root. */
@@ -165,16 +218,16 @@ export function deriveMediaBadges(
 ): MediaBadge[] {
   const badges: MediaBadge[] = [];
   const resolution = (item.resolution ?? "").toLowerCase();
-  const dims = resolution.match(/(\d{3,4})\s*[x×]\s*(\d{3,4})/);
+  const dims = /(\d{3,4})\s*[x×]\s*(\d{3,4})/.exec(resolution);
   const heightFromDims = dims ? Number(dims[2]) : 0;
   const widthFromDims = dims ? Number(dims[1]) : 0;
-  const pMatch = resolution.match(/(\d{3,4})\s*p\b/);
+  const pMatch = /(\d{3,4})\s*p\b/.exec(resolution);
   const height = Math.max(heightFromDims, pMatch ? Number(pMatch[1]) : 0);
   if (height >= 2000 || widthFromDims >= 3800 || /\b(4k|uhd|2160p)\b/.test(resolution)) {
     badges.push({ id: "4k", label: "4K", title: "Ultra HD (4K) resolution" });
   }
   const haystack = `${item.resolution ?? ""} ${item.codec ?? ""} ${item.file_path ?? ""}`.toLowerCase();
-  if (/(^|[^a-z0-9])hdr(10\+)?([^a-z0-9]|$)/.test(haystack) || /dolby[\s_-]?vision/.test(haystack) || /(^|[^a-z0-9])hlg([^a-z0-9]|$)/.test(haystack)) {
+  if (/(^|[^a-z0-9])hdr(10\+|10)?([^a-z0-9]|$)/.test(haystack) || /dolby[\s_-]?vision/.test(haystack) || /(^|[^a-z0-9])hlg([^a-z0-9]|$)/.test(haystack)) {
     badges.push({ id: "hdr", label: "HDR", title: "High dynamic range" });
   }
   if (!item.watched) {

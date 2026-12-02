@@ -256,6 +256,22 @@ html.cv-no-poster-hover .cv-disc-card:hover {
   height: 100%;
   background: var(--cv-accent, #38bdf8);
 }
+/* Native <progress> variant (hover preview): strip the UA rendering and
+   paint the same track/fill pair the div + span version uses. */
+progress.cv-disc-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+}
+progress.cv-disc-progress::-webkit-progress-bar {
+  background: rgba(0, 0, 0, 0.6);
+}
+progress.cv-disc-progress::-webkit-progress-value {
+  background: var(--cv-accent, #38bdf8);
+}
+progress.cv-disc-progress::-moz-progress-bar {
+  background: var(--cv-accent, #38bdf8);
+}
 .cv-disc-actions {
   position: absolute;
   left: 0.4rem;

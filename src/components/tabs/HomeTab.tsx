@@ -452,7 +452,12 @@ export default function HomeTab(): JSX.Element {
     return filterItemsByTitleInitial(items, titleInitialFilter);
   }, [activeShelf, displayableMediaItems, searchQuery, titleInitialFilter, typeFilter]);
 
-  const heroItem = focusedItem || selectedMedia || filteredItems[0] || null;
+  // An explicit selection outranks the remembered focus item: several
+  // selection paths (keyboard row activation, "More like this", detail
+  // extras) never update focusedItem, and the hero must stay in sync
+  // with the detail panel, which renders the selection. Hover/focus
+  // drives the hero while nothing is selected.
+  const heroItem = selectedMedia || focusedItem || filteredItems[0] || null;
   const heroImageSrc = heroItem
     ? resolveMediaImageSrc(heroItem.backdrop_path || heroItem.poster_path)
     : undefined;
@@ -863,7 +868,7 @@ function TerminalLine({ label, value }: { label: string; value: string }): JSX.E
   return <div className="terminal-line"><span>{label}</span><strong>{value}</strong></div>;
 }
 
-function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusItem, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: { item: MediaItem; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onFocusItem?: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }): JSX.Element {
+function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusItem, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: Readonly<{ item: MediaItem; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onFocusItem?: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }>): JSX.Element {
   return (
     <HoloCard
       label={`${item.title}${item.year ? ` (${item.year})` : ""}`}

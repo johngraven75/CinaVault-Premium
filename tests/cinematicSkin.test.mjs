@@ -10,6 +10,7 @@ import {
   dominantColorFromPixels,
   dynamicAccentVars,
   heroScrimGradient,
+  hslToRgb,
   isDynamicAccentEnabled,
   isTvModeEnabled,
   navDirectionForKey,
@@ -59,13 +60,28 @@ test("the hero scrim guarantees WCAG AA contrast for white text", () => {
   assert.ok(Math.abs(relativeLuminance({ r: 255, g: 255, b: 255 }) - 1) < 1e-6);
   assert.match(heroScrimGradient(null), /linear-gradient/);
   assert.match(heroScrimGradient({ r: 240, g: 240, b: 240 }), /rgba\(3,4,8,0\./);
+  // The solved alpha is held flat across the hero-copy area: the stop at
+  // 46% and the stop at 68% carry the same alpha, and the fade comes after.
+  assert.match(
+    heroScrimGradient({ r: 240, g: 240, b: 240 }),
+    /rgba\(3,4,8,(0\.\d+)\) 46%, rgba\(3,4,8,\1\) 68%/,
+  );
 });
 
 test("dynamic accent clamps any poster color into the vivid band", () => {
   const accent = accentCssFromColor({ r: 30, g: 30, b: 34 });
-  const match = accent.match(/hsl\((\d+), (\d+)%, 62%\)/);
+  const match = accent.match(/hsl\((\d+), (\d+)%, (\d+)%\)/);
   assert.ok(match, accent);
   assert.ok(Number(match[2]) >= 55);
+  // Lightness starts at 62% but is walked up until dark foreground text
+  // on the accent keeps WCAG AA contrast — a blue-heavy hue like this
+  // one needs the raise, so 62% exactly is no longer guaranteed.
+  assert.ok(Number(match[3]) >= 62);
+  const accentRgb = hslToRgb(Number(match[1]), Number(match[2]) / 100, Number(match[3]) / 100);
+  assert.ok(
+    contrastRatio(relativeLuminance(accentRgb), relativeLuminance({ r: 3, g: 4, b: 8 })) >= 4.5,
+    accent,
+  );
   const vars = dynamicAccentVars({ r: 200, g: 40, b: 40 });
   assert.equal(vars["--cv-accent"], accentCssFromColor({ r: 200, g: 40, b: 40 }));
   assert.equal(vars["--cv-neon-2"], vars["--cv-accent"]);
@@ -80,6 +96,9 @@ test("badges come only from stored metadata fields", () => {
   assert.deepEqual(deriveMediaBadges(item({})).map((b) => b.id), []);
   const hdr = deriveMediaBadges(item({ file_path: "/media/Movie.2024.HDR10+.mkv", watched: false }));
   assert.deepEqual(hdr.map((b) => b.id), ["hdr", "unwatched"]);
+  // Plain HDR10 (no plus) earns the badge too.
+  const hdr10 = deriveMediaBadges(item({ file_path: "/media/Movie.2024.HDR10.mkv" }));
+  assert.deepEqual(hdr10.map((b) => b.id), ["hdr"]);
   const dv = deriveMediaBadges(item({ file_path: "/media/Movie.Dolby Vision.mkv" }));
   assert.deepEqual(dv.map((b) => b.id), ["hdr"]);
   // A watched 1080p SDR title earns no badges at all — nothing invented.

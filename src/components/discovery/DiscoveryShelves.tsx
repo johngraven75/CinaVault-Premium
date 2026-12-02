@@ -255,7 +255,7 @@ interface ShelfProps {
   ref?: Ref<HTMLElement>;
 }
 
-function Shelf({ title, icon: Icon, items, skin, onSelect, onPlay, onFocusItem, count, note, empty, ref }: ShelfProps): JSX.Element {
+function Shelf({ title, icon: Icon, items, skin, onSelect, onPlay, onFocusItem, count, note, empty, ref }: Readonly<ShelfProps>): JSX.Element {
   return (
     <section ref={ref} className={`cv-disc-shelf is-${skin}`} aria-label={title}>
       <header className="cv-disc-shelf__head">

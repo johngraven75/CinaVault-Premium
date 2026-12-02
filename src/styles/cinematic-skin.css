@@ -306,7 +306,7 @@ html.cv-tv {
   font-size: 19px;
 }
 html.cv-tv .cv-disc-card {
-  width: 210px;
+  width: min(210px, 100%);
 }
 html.cv-tv .holo-grid {
   gap: 22px;

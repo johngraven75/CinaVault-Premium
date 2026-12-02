@@ -160,7 +160,12 @@ export function rankMoreLikeThis(
     )
     .map((candidate) => {
       const overlap = splitGenres(candidate.genre).filter((genre) => seedGenres.has(genre)).length;
-      const taste = profile ? scoreCandidate(profile, candidate) : 0;
+      const rawTaste = profile ? scoreCandidate(profile, candidate) : 0;
+      // Squash the taste signal into (-1, 1) so it can only break ties:
+      // one shared genre is worth 2, and taste plus the 0.5 same-type
+      // bonus stays below 1.5 combined, so taste can never outweigh a
+      // single genre overlap no matter how strong the profile is.
+      const taste = rawTaste / (1 + Math.abs(rawTaste));
       const sameType = candidate.media_type === seed.media_type ? 0.5 : 0;
       return { candidate, score: overlap * 2 + taste + sameType, overlap };
     })

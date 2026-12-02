@@ -25,11 +25,12 @@ interface Layer {
 export default function CinematicBackdrop({
   imageSrc,
   onColor,
-}: {
+}: Readonly<{
   imageSrc?: string;
   onColor?: (color: RgbColor | null) => void;
-}): JSX.Element {
+}>): JSX.Element {
   const [layers, setLayers] = useState<Layer[]>([]);
+  const [activeKey, setActiveKey] = useState(0);
   const [color, setColor] = useState<RgbColor | null>(null);
   const keyRef = useRef(0);
   const colorCallbackRef = useRef(onColor);
@@ -41,6 +42,7 @@ export default function CinematicBackdrop({
   useEffect(() => {
     if (!imageSrc) {
       setLayers([]);
+      setActiveKey(0);
       setColor(null);
       colorCallbackRef.current?.(null);
       return;
@@ -48,10 +50,22 @@ export default function CinematicBackdrop({
     keyRef.current += 1;
     const layer = { src: imageSrc, key: keyRef.current };
     setLayers((current) => [...current.slice(-1), layer]);
+    // Activate the new layer only after the browser has painted it in
+    // its inactive (opacity 0) state — activating in the same frame as
+    // the mount leaves nothing for the opacity transition to animate,
+    // and the artwork pops in instead of crossfading.
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setActiveKey(layer.key));
+    });
     const timer = window.setTimeout(() => {
       setLayers((current) => current.filter((entry) => entry.key === layer.key));
     }, 950);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
+    };
   }, [imageSrc]);
 
   // Dominant color from the actual artwork pixels.
@@ -97,10 +111,10 @@ export default function CinematicBackdrop({
 
   return (
     <div className="cv-cine-backdrop" aria-hidden="true">
-      {layers.map((layer, index) => (
+      {layers.map((layer) => (
         <div
           key={layer.key}
-          className={`cv-cine-layer ${index === layers.length - 1 ? "is-active" : ""}`}
+          className={`cv-cine-layer ${layer.key === activeKey ? "is-active" : ""}`}
           style={{ backgroundImage: `url(${layer.src})` }}
         />
       ))}

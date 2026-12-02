@@ -14,7 +14,7 @@
 // system voice. When the user has given the agent their own photo
 // (PortraitSetup), the head is that photo, animated locally.
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ClipboardEvent, FormEvent } from "react";
+import type { ClipboardEvent, FormEvent, JSX } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Paperclip, RotateCcw, Send, Settings, Sparkles, Volume2, VolumeX, X } from "lucide-react";
@@ -121,6 +121,98 @@ function readVoicePreference(): boolean {
   } catch {
     return false;
   }
+}
+
+interface AgentSettingsPanelProps {
+  status: AgentStatus | null;
+  keyDraft: string;
+  settingsError: string | null;
+  avatar: AgentAvatar | null;
+  onKeyDraftChange: (value: string) => void;
+  onSaveKey: (event: FormEvent) => void;
+  onChooseModel: (model: string) => void;
+  onNewConversation: () => void;
+  onRemoveKey: () => void;
+  onAvatarChange: (next: AgentAvatar | null) => void;
+}
+
+/**
+ * The agent panel's settings view (API key, model, conversation reset,
+ * agent face), extracted from the HoloAgent component so the panel body
+ * stays readable. All state stays in the parent; this only renders.
+ */
+function AgentSettingsPanel({
+  status,
+  keyDraft,
+  settingsError,
+  avatar,
+  onKeyDraftChange,
+  onSaveKey,
+  onChooseModel,
+  onNewConversation,
+  onRemoveKey,
+  onAvatarChange,
+}: AgentSettingsPanelProps): JSX.Element {
+  const claude = status?.configured === true;
+  return (
+    <div className="holo-agent-settings">
+      {status?.keySource === "env" ? (
+        <p className="text-xs text-cv-subtext">Using the key from the ANTHROPIC_API_KEY environment variable.</p>
+      ) : (
+        <form className="holo-agent-form" onSubmit={onSaveKey}>
+          <input
+            className="cv-input flex-1 text-sm"
+            type="password"
+            autoComplete="off"
+            value={keyDraft}
+            placeholder={claude ? "Replace Anthropic API key" : "Anthropic API key (sk-ant-…)"}
+            aria-label="Anthropic API key"
+            onChange={(event) => onKeyDraftChange(event.target.value)}
+          />
+          <button type="submit" className="cv-btn cv-btn-primary px-3 text-xs" disabled={!keyDraft.trim()}>
+            Save
+          </button>
+        </form>
+      )}
+      <p className="text-xs text-cv-subtext">
+        The key is kept in your system keychain and never shown again. Get one at{" "}
+        <a className="underline" href={ANTHROPIC_KEYS_URL} target="_blank" rel="noreferrer">
+          console.anthropic.com
+        </a>
+        .
+      </p>
+      {claude && (
+        <label className="flex flex-col gap-1 text-xs text-cv-subtext">
+          Model
+          <select
+            className="cv-input text-sm"
+            value={status.model}
+            onChange={(event) => void onChooseModel(event.target.value)}
+          >
+            {status.models.map((model) => (
+              <option key={model} value={model}>
+                {MODEL_LABELS[model] ?? model}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="holo-agent-chip" onClick={() => void onNewConversation()}>
+          <RotateCcw size={11} className="mr-1 inline" />
+          New conversation
+        </button>
+        {status?.keySource === "keychain" && (
+          <button type="button" className="holo-agent-chip" onClick={() => void onRemoveKey()}>
+            Remove key
+          </button>
+        )}
+      </div>
+      {settingsError && <p className="text-xs text-red-300" role="alert">{settingsError}</p>}
+      <div className="text-xs font-bold text-white">Agent face</div>
+      <PortraitSetup avatar={avatar} onChange={onAvatarChange} />
+    </div>
+  );
 }
 
 export default function HoloAgent() {
@@ -536,70 +628,22 @@ export default function HoloAgent() {
               </div>
             </header>
             {settingsOpen ? (
-              <div className="holo-agent-settings">
-                {status?.keySource === "env" ? (
-                  <p className="text-xs text-cv-subtext">Using the key from the ANTHROPIC_API_KEY environment variable.</p>
-                ) : (
-                  <form className="holo-agent-form" onSubmit={saveKey}>
-                    <input
-                      className="cv-input flex-1 text-sm"
-                      type="password"
-                      autoComplete="off"
-                      value={keyDraft}
-                      placeholder={claude ? "Replace Anthropic API key" : "Anthropic API key (sk-ant-…)"}
-                      aria-label="Anthropic API key"
-                      onChange={(event) => setKeyDraft(event.target.value)}
-                    />
-                    <button type="submit" className="cv-btn cv-btn-primary px-3 text-xs" disabled={!keyDraft.trim()}>
-                      Save
-                    </button>
-                  </form>
-                )}
-                <p className="text-xs text-cv-subtext">
-                  The key is kept in your system keychain and never shown again. Get one at{" "}
-                  <a className="underline" href={ANTHROPIC_KEYS_URL} target="_blank" rel="noreferrer">
-                    console.anthropic.com
-                  </a>
-                  .
-                </p>
-                {claude && (
-                  <label className="flex flex-col gap-1 text-xs text-cv-subtext">
-                    Model
-                    <select
-                      className="cv-input text-sm"
-                      value={status.model}
-                      onChange={(event) => void chooseModel(event.target.value)}
-                    >
-                      {status.models.map((model) => (
-                        <option key={model} value={model}>
-                          {MODEL_LABELS[model] ?? model}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="holo-agent-chip" onClick={() => void newConversation()}>
-                    <RotateCcw size={11} className="mr-1 inline" />
-                    New conversation
-                  </button>
-                  {status?.keySource === "keychain" && (
-                    <button type="button" className="holo-agent-chip" onClick={() => void removeKey()}>
-                      Remove key
-                    </button>
-                  )}
-                </div>
-                {settingsError && <p className="text-xs text-red-300" role="alert">{settingsError}</p>}
-                <div className="text-xs font-bold text-white">Agent face</div>
-                <PortraitSetup
-                  avatar={avatar}
-                  onChange={(next) => {
-                    setAvatar(next);
-                    // Show the new face straight away instead of leaving it behind the settings.
-                    if (next) setSettingsOpen(false);
-                  }}
-                />
-              </div>
+              <AgentSettingsPanel
+                status={status}
+                keyDraft={keyDraft}
+                settingsError={settingsError}
+                avatar={avatar}
+                onKeyDraftChange={setKeyDraft}
+                onSaveKey={saveKey}
+                onChooseModel={chooseModel}
+                onNewConversation={newConversation}
+                onRemoveKey={removeKey}
+                onAvatarChange={(next) => {
+                  setAvatar(next);
+                  // Show the new face straight away instead of leaving it behind the settings.
+                  if (next) setSettingsOpen(false);
+                }}
+              />
             ) : (
               <div className={`holo-agent-stage is-${state.mood}`}>
                 <span className="holo-agent-ring" aria-hidden="true" />

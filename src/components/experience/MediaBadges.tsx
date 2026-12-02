@@ -8,10 +8,10 @@ import type { MediaItem } from "../../store/appStore";
 export default function MediaBadges({
   item,
   className = "",
-}: {
+}: Readonly<{
   item: MediaItem;
   className?: string;
-}): JSX.Element | null {
+}>): JSX.Element | null {
   const badges = deriveMediaBadges(item);
   if (badges.length === 0) return null;
   return (

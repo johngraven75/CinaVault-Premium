@@ -17,12 +17,12 @@ export default function HoverPreview({
   open,
   onSelect,
   onPlay,
-}: {
+}: Readonly<{
   entry: ShelfItem;
   open: boolean;
   onSelect: (item: MediaItem) => void;
   onPlay: (entry: ShelfItem) => void;
-}): JSX.Element | null {
+}>): JSX.Element | null {
   if (!open) return null;
   const { item, progress, reason } = entry;
   const meta = [
@@ -33,7 +33,7 @@ export default function HoverPreview({
   ].filter(Boolean).join(" · ");
   const synopsis = previewText(item.overview, 220);
   return (
-    <div className="cv-bloom" role="group" aria-label={`Preview of ${item.title}`}>
+    <fieldset className="cv-bloom" aria-label={`Preview of ${item.title}`}>
       <div className="cv-bloom__head">
         <h4 className="cv-bloom__title">{item.title}</h4>
         <MediaBadges item={item} />
@@ -42,16 +42,12 @@ export default function HoverPreview({
       <p className="cv-bloom__synopsis">{synopsis || "No synopsis yet. Check Metadata to fetch one."}</p>
       {typeof progress === "number" && (
         <div className="cv-bloom__progress-wrap">
-          <div
+          <progress
             className="cv-disc-progress"
-            role="progressbar"
             aria-label="Watched"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-          >
-            <span style={{ width: `${Math.max(2, progress * 100)}%` }} />
-          </div>
+            max={100}
+            value={Math.round(progress * 100)}
+          />
           {reason && <span className="cv-bloom__progress-label">{reason}</span>}
         </div>
       )}
@@ -78,6 +74,6 @@ export default function HoverPreview({
         </button>
         <WatchlistButton item={item} compact className="cv-bloom__action" />
       </div>
-    </div>
+    </fieldset>
   );
 }

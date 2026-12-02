@@ -683,6 +683,8 @@ function ToggleRow({
 }) {
   return (
     <button
+      role="switch"
+      aria-checked={checked}
       onClick={onChange}
       className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
         checked

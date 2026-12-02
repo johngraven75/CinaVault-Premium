@@ -23,7 +23,7 @@ import { useAppStore, type MediaItem } from "../../store/appStore";
 import { canPlayMediaItem } from "../../utils/mediaPlaybackSafety";
 import { DiscoveryPoster } from "./DiscoveryCard";
 
-export function CastRail({ item }: { item: MediaItem }): JSX.Element | null {
+export function CastRail({ item }: Readonly<{ item: MediaItem }>): JSX.Element | null {
   const cast = parseCastList(item.cast);
   if (cast.length === 0) return null;
   return (
@@ -41,10 +41,10 @@ export function CastRail({ item }: { item: MediaItem }): JSX.Element | null {
 export default function DetailExtras({
   item,
   onSelect,
-}: {
+}: Readonly<{
   item: MediaItem;
   onSelect: (item: MediaItem) => void;
-}): JSX.Element | null {
+}>): JSX.Element | null {
   const mediaItems = useAppStore((state) => state.mediaItems);
   const addStatusMessage = useAppStore((state) => state.addStatusMessage);
   const [profile, setProfile] = useState<TasteProfile | null>(null);
