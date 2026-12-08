@@ -317,7 +317,7 @@ pub async fn ai_query(
                 let rename_files = tasks.iter().any(|task| task == "normalize");
                 let start =
                     crate::enrichment_jobs::start_library_enrichment_job(&app, rename_files);
-                serde_json::to_value(&serde_json::json!({
+                serde_json::to_value(serde_json::json!({
                     "type": "ai_library_manage_job",
                     "status": start.status,
                     "job_id": start.job_id,
