@@ -6,7 +6,7 @@ test("media cards render uniform standard size with multiple cards per row", asy
   page,
 }) => {
   const css = fs.readFileSync(
-    path.resolve("src/styles/media-card-final-standard.css"),
+    path.resolve("src/styles/media-card.css"),
     "utf8",
   );
 

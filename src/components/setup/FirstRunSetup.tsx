@@ -19,10 +19,12 @@ import {
   ScanEye,
   ShieldCheck,
   Sparkles,
+  Users,
   XCircle,
   Zap,
 } from "lucide-react";
 import { IS_STORE_SAFE } from "../../config/edition";
+import { saveFeature } from "../../features/featureFlags";
 import { useAppStore, type LibraryEnrichmentResult } from "../../store/appStore";
 import {
   FIRST_RUN_SETTING_KEY,
@@ -67,6 +69,7 @@ const STEP_LABELS: Record<FirstRunStep, string> = {
   welcome: "Welcome",
   metadata: "Metadata",
   vision: "AI Vision",
+  household: "Household",
   done: "Launch",
 };
 
@@ -95,6 +98,7 @@ export default function FirstRunSetup(): JSX.Element {
   );
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [finishing, setFinishing] = useState(false);
+  const [household, setHousehold] = useState({ profiles: false, parental: false, adult: false });
   const saveTimers = useRef<Record<string, number>>({});
 
   // Boot check: show once until the setting says complete. The vault is
@@ -256,8 +260,26 @@ export default function FirstRunSetup(): JSX.Element {
     addStatusMessage("Setup skipped — you can reopen it any time from Settings");
   };
 
+  const applyHouseholdChoices = async () => {
+    try {
+      if (household.profiles || household.parental) await saveFeature("user_profiles", true);
+      if (household.parental) await saveFeature("parental_ctrl", true);
+      if (household.adult && !IS_STORE_SAFE) {
+        setSetting("adult_library_enabled", "true");
+        await invoke("set_setting", { key: "adult_library_enabled", value: "true" });
+        const result = await invoke<{ providers: { id: string; enabled: boolean }[] }>("get_adult_provider_settings");
+        await invoke("save_adult_provider_settings", {
+          providers: result.providers.map((provider) => ({ ...provider, enabled: true })),
+        });
+      }
+    } catch (error) {
+      addStatusMessage(`Household choices could not all be applied: ${errorText(error)}`);
+    }
+  };
+
   const finish = async () => {
     setFinishing(true);
+    await applyHouseholdChoices();
     await markComplete();
     setFinishing(false);
     setOpen(false);
@@ -375,6 +397,7 @@ export default function FirstRunSetup(): JSX.Element {
                     />
                   )}
                   {step === "vision" && <VisionStep />}
+                  {step === "household" && <HouseholdStep value={household} onChange={setHousehold} />}
                   {step === "done" && <DoneStep keyedCount={keyedCount} />}
                 </motion.div>
               </AnimatePresence>
@@ -593,6 +616,68 @@ function VisionStep(): JSX.Element {
           <div key={line} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-cv-text">
             <CheckCircle2 size={13} className="shrink-0 text-emerald-300" aria-hidden="true" /> {line}
           </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface HouseholdChoices {
+  profiles: boolean;
+  parental: boolean;
+  adult: boolean;
+}
+
+function HouseholdStep({
+  value,
+  onChange,
+}: {
+  value: HouseholdChoices;
+  onChange: (next: HouseholdChoices) => void;
+}): JSX.Element {
+  const rows: { key: keyof HouseholdChoices; title: string; body: string; hidden?: boolean }[] = [
+    {
+      key: "profiles",
+      title: "Profiles for my household",
+      body: "Everyone gets their own Continue Watching, watchlist and history. This just turns profiles on; you can add people now or later.",
+    },
+    {
+      key: "parental",
+      title: "Parental controls",
+      body: "A PIN protects the main profile, and kids' profiles can be limited by rating. You will set the PIN in Settings after setup.",
+    },
+    {
+      key: "adult",
+      title: "Adult library",
+      body: "Turn on the dedicated adult metadata provider so adult titles are identified and matched like everything else. Best paired with parental controls.",
+      hidden: IS_STORE_SAFE,
+    },
+  ];
+  return (
+    <div className="text-center">
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-cyan-200/40 bg-cyan-400/15 text-cyan-100 shadow-[0_0_30px_rgba(0,234,255,0.25)]">
+        <Users size={28} aria-hidden="true" />
+      </div>
+      <h2 id="cv-first-run-title" className="mt-4 text-2xl font-black tracking-tight text-white">
+        Who watches on this PC?
+      </h2>
+      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-cv-subtext">
+        CinaVault can keep a household's viewing separate — and parents in charge. All of this is optional, and you can change it later in Settings.
+      </p>
+      <div className="mx-auto mt-5 grid max-w-lg gap-2 text-left">
+        {rows.filter((row) => !row.hidden).map((row) => (
+          <label key={row.key} className="flex cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={value[row.key]}
+              onChange={(event) => onChange({ ...value, [row.key]: event.target.checked })}
+            />
+            <span>
+              <span className="block text-sm font-bold text-cv-text">{row.title}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-cv-subtext">{row.body}</span>
+            </span>
+          </label>
         ))}
       </div>
     </div>

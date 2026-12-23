@@ -72,8 +72,8 @@ const FALLBACK_APP_INFO: AppInfo = {
 const COMMAND_DESTINATIONS: CommandDestination[] = [
   {
     id: "home",
-    label: "Library",
-    description: "Browse, filter, play, verify, and manage media cards",
+    label: "Home",
+    description: "Continue watching, browse, and play your library",
     keywords: "movies media home library posters cards play",
     icon: Home,
   },
@@ -100,8 +100,8 @@ const COMMAND_DESTINATIONS: CommandDestination[] = [
   },
   {
     id: "server",
-    label: "Server Core",
-    description: "Inspect embedded media services and runtime health",
+    label: "Server",
+    description: "Check the media server and its status",
     keywords: "server core status services embedded",
     icon: Server,
   },
@@ -121,8 +121,8 @@ const COMMAND_DESTINATIONS: CommandDestination[] = [
   },
   {
     id: "ai",
-    label: "AI Autopilot",
-    description: "Automate metadata, posters, repairs, and diagnostics",
+    label: "AI",
+    description: "Automatic identification, posters and checks on this PC",
     keywords: "ai autopilot metadata poster automation repair",
     icon: BrainCircuit,
   },
@@ -169,8 +169,8 @@ function StatusTile({
     <div className="flex items-center gap-2 rounded-[15px] border border-white/[0.08] bg-black/20 px-3 py-2">
       {icon}
       <div>
-        <div className="text-[10px] font-black text-white">{title}</div>
-        <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-slate-500">
+        <div className="text-xs font-black text-white">{title}</div>
+        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
           {subtitle}
         </div>
       </div>
@@ -374,8 +374,8 @@ export default function Header(): JSX.Element {
             type="button"
             onClick={() => setActiveTab("casting")}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] border border-fuchsia-200/16 bg-fuchsia-300/[0.07] text-fuchsia-100 outline-none transition hover:border-fuchsia-200/35 hover:bg-fuchsia-300/[0.13] focus-visible:ring-2 focus-visible:ring-fuchsia-300/70"
-            title="Open Casting Center"
-            aria-label="Open Casting Center"
+            title="Open Casting"
+            aria-label="Open Casting"
           >
             <Cast size={16} />
           </button>

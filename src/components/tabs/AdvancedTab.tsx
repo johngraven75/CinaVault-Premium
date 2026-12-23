@@ -117,13 +117,13 @@ export default function AdvancedTab() {
 
   return (
     <div className="space-y-5">
-      <TabBanner icon={Sliders} eyebrow="Expert Systems" title="Control Lab" subtitle="Deep diagnostics, repair controls, platform tuning, and advanced operational tooling." accent="from-orange-300/28 to-fuchsia-500/10" accentText="text-orange-100" />
+      <TabBanner icon={Sliders} eyebrow="Expert tools" title="Advanced" subtitle="Diagnostics, repair controls, and detailed settings for experienced users." accent="from-orange-300/28 to-fuchsia-500/10" accentText="text-orange-100" />
       <DuplicateFinder />
 
       {/* Feature Matrix */}
       <div className="glass-panel p-5">
         <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-          <Zap size={16} className="text-cv-accent" /> Feature Matrix
+          <Zap size={16} className="text-cv-accent" /> Feature switches
         </h3>
         <div className="space-y-2">
           {FEATURE_MATRIX.map((cat) => (

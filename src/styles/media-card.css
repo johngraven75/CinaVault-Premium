@@ -1,0 +1,524 @@
+/* ===== poster-card-standard.css (folded into media-card.css, UX review M3) ===== */
+.media-grid,
+.poster-grid,
+.movie-grid,
+.library-grid,
+.content-grid,
+[class*="media-grid"],
+[class*="poster-grid"],
+[class*="movie-grid"],
+[class*="library-grid"] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 190px)) !important;
+  align-items: start !important;
+  gap: 16px !important;
+}
+
+.poster-card,
+.media-card,
+.movie-card,
+.library-card,
+[class*="poster-card"],
+[class*="media-card"],
+[class*="movie-card"] {
+  width: 100% !important;
+  max-width: 190px !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+.poster-card img,
+.media-card img,
+.movie-card img,
+.library-card img,
+[class*="poster-card"] img,
+[class*="media-card"] img,
+[class*="movie-card"] img {
+  width: 100% !important;
+  aspect-ratio: 2 / 3 !important;
+  height: auto !important;
+  max-height: 285px !important;
+  object-fit: cover !important;
+  border-radius: 10px !important;
+}
+
+
+/* ===== media-row-poster-final-fix.css (folded into media-card.css, UX review M3) ===== */
+/* Build 155 final media-row/poster sizing fix */
+.media-row,
+.media-grid,
+.library-row,
+.library-grid,
+.movie-row,
+.movie-grid,
+.poster-row,
+.poster-grid,
+[class*="media-row"],
+[class*="media-grid"],
+[class*="library-row"],
+[class*="library-grid"],
+[class*="movie-row"],
+[class*="movie-grid"],
+[class*="MediaRow"],
+[class*="MediaGrid"],
+[class*="LibraryRow"],
+[class*="LibraryGrid"] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 168px)) !important;
+  gap: 14px !important;
+  align-items: start !important;
+  justify-content: start !important;
+}
+
+.media-card,
+.movie-card,
+.library-card,
+.poster-card,
+[class*="media-card"],
+[class*="movie-card"],
+[class*="library-card"],
+[class*="poster-card"],
+[class*="MediaCard"],
+[class*="MovieCard"],
+[class*="LibraryCard"],
+[class*="PosterCard"] {
+  width: 168px !important;
+  min-width: 132px !important;
+  max-width: 168px !important;
+  height: auto !important;
+  max-height: 340px !important;
+  flex: 0 0 168px !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  overflow: hidden !important;
+}
+
+.media-card img,
+.movie-card img,
+.library-card img,
+.poster-card img,
+[class*="media-card"] img,
+[class*="movie-card"] img,
+[class*="library-card"] img,
+[class*="poster-card"] img,
+[class*="MediaCard"] img,
+[class*="MovieCard"] img,
+[class*="LibraryCard"] img,
+[class*="PosterCard"] img {
+  width: 100% !important;
+  height: 252px !important;
+  max-height: 252px !important;
+  aspect-ratio: 2 / 3 !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+
+@media (min-width: 1200px) {
+  .media-row,
+  .media-grid,
+  .library-row,
+  .library-grid,
+  .movie-row,
+  .movie-grid,
+  .poster-row,
+  .poster-grid,
+  [class*="MediaRow"],
+  [class*="MediaGrid"],
+  [class*="LibraryRow"],
+  [class*="LibraryGrid"] {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 170px)) !important;
+  }
+}
+
+
+/* ===== media-card-hard-fix.css (folded into media-card.css, UX review M3) ===== */
+/* Build 155 hard media-card sizing fix */
+
+/* Library rows/grids must show many items per row */
+[class*="library"],
+[class*="media"],
+[class*="poster"],
+[class*="movie"] {
+  --cv-poster-card-width: 165px;
+  --cv-poster-card-height: 248px;
+}
+
+/* Any container holding many poster/media cards */
+.media-row,
+.media-list,
+.media-grid,
+.poster-row,
+.poster-list,
+.poster-grid,
+.library-row,
+.library-list,
+.library-grid,
+.movie-row,
+.movie-list,
+.movie-grid,
+[class*="MediaGrid"],
+[class*="mediaGrid"],
+[class*="PosterGrid"],
+[class*="posterGrid"],
+[class*="LibraryGrid"],
+[class*="libraryGrid"] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 165px)) !important;
+  gap: 14px !important;
+  align-items: start !important;
+  justify-content: start !important;
+}
+
+/* Any card/tile containing poster art */
+.media-card,
+.poster-card,
+.movie-card,
+.library-card,
+.media-tile,
+.poster-tile,
+.movie-tile,
+.library-tile,
+[class*="MediaCard"],
+[class*="mediaCard"],
+[class*="PosterCard"],
+[class*="posterCard"],
+[class*="MovieCard"],
+[class*="movieCard"],
+[class*="LibraryCard"],
+[class*="libraryCard"],
+[class*="MediaTile"],
+[class*="PosterTile"] {
+  width: var(--cv-poster-card-width) !important;
+  max-width: var(--cv-poster-card-width) !important;
+  min-width: var(--cv-poster-card-width) !important;
+  height: auto !important;
+  max-height: 330px !important;
+  flex: 0 0 var(--cv-poster-card-width) !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+}
+
+/* Poster images must keep standard 2:3 poster ratio */
+.media-card img,
+.poster-card img,
+.movie-card img,
+.library-card img,
+.media-tile img,
+.poster-tile img,
+.movie-tile img,
+.library-tile img,
+[class*="MediaCard"] img,
+[class*="mediaCard"] img,
+[class*="PosterCard"] img,
+[class*="posterCard"] img,
+[class*="MovieCard"] img,
+[class*="movieCard"] img,
+[class*="LibraryCard"] img,
+[class*="libraryCard"] img,
+[class*="MediaTile"] img,
+[class*="PosterTile"] img {
+  width: 100% !important;
+  height: var(--cv-poster-card-height) !important;
+  max-height: var(--cv-poster-card-height) !important;
+  aspect-ratio: 2 / 3 !important;
+  object-fit: cover !important;
+}
+
+/* Stop single cards from spanning the full viewport */
+.media-card *,
+.poster-card *,
+.movie-card *,
+.library-card *,
+[class*="MediaCard"] *,
+[class*="PosterCard"] *,
+[class*="LibraryCard"] * {
+  max-width: 100% !important;
+}
+
+/* Responsive mobile fallback */
+@media (max-width: 640px) {
+  .media-row,
+  .media-list,
+  .media-grid,
+  .poster-row,
+  .poster-list,
+  .poster-grid,
+  .library-row,
+  .library-list,
+  .library-grid,
+  .movie-row,
+  .movie-list,
+  .movie-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 145px)) !important;
+  }
+
+  .media-card,
+  .poster-card,
+  .movie-card,
+  .library-card,
+  [class*="MediaCard"],
+  [class*="PosterCard"],
+  [class*="LibraryCard"] {
+    --cv-poster-card-width: 145px;
+    --cv-poster-card-height: 218px;
+  }
+}
+
+
+/* ===== media-card-final-standard.css (folded into media-card.css, UX review M3) ===== */
+:root {
+  --cv-media-card-width: 160px;
+  --cv-media-poster-height: 240px;
+  --cv-media-grid-gap: 14px;
+}
+
+.media-row,
+.media-grid,
+.library-row,
+.library-grid,
+.movie-row,
+.movie-grid,
+.poster-row,
+.poster-grid,
+[class*="MediaRow"],
+[class*="MediaGrid"],
+[class*="LibraryRow"],
+[class*="LibraryGrid"],
+[class*="mediaRow"],
+[class*="mediaGrid"],
+[class*="libraryRow"],
+[class*="libraryGrid"] {
+  display: grid !important;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--cv-media-card-width), var(--cv-media-card-width))
+  ) !important;
+  gap: var(--cv-media-grid-gap) !important;
+  align-items: start !important;
+  justify-content: start !important;
+  grid-auto-flow: row dense !important;
+}
+
+.media-row > *,
+.media-grid > *,
+.library-row > *,
+.library-grid > *,
+.movie-row > *,
+.movie-grid > *,
+.poster-row > *,
+.poster-grid > *,
+[class*="MediaRow"] > *,
+[class*="MediaGrid"] > *,
+[class*="LibraryRow"] > *,
+[class*="LibraryGrid"] > *,
+[class*="mediaRow"] > *,
+[class*="mediaGrid"] > *,
+[class*="libraryRow"] > *,
+[class*="libraryGrid"] > *,
+.media-card,
+.poster-card,
+.movie-card,
+.library-card,
+[class*="MediaCard"],
+[class*="PosterCard"],
+[class*="MovieCard"],
+[class*="LibraryCard"],
+[class*="mediaCard"],
+[class*="posterCard"],
+[class*="movieCard"],
+[class*="libraryCard"] {
+  width: var(--cv-media-card-width) !important;
+  min-width: var(--cv-media-card-width) !important;
+  max-width: var(--cv-media-card-width) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 330px !important;
+  flex: 0 0 var(--cv-media-card-width) !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.media-row img,
+.media-grid img,
+.library-row img,
+.library-grid img,
+.movie-row img,
+.movie-grid img,
+.poster-row img,
+.poster-grid img,
+[class*="MediaRow"] img,
+[class*="MediaGrid"] img,
+[class*="LibraryRow"] img,
+[class*="LibraryGrid"] img,
+[class*="mediaRow"] img,
+[class*="mediaGrid"] img,
+[class*="libraryRow"] img,
+[class*="libraryGrid"] img,
+.media-card img,
+.poster-card img,
+.movie-card img,
+.library-card img,
+[class*="MediaCard"] img,
+[class*="PosterCard"] img,
+[class*="MovieCard"] img,
+[class*="LibraryCard"] img {
+  width: var(--cv-media-card-width) !important;
+  min-width: var(--cv-media-card-width) !important;
+  max-width: var(--cv-media-card-width) !important;
+  height: var(--cv-media-poster-height) !important;
+  min-height: var(--cv-media-poster-height) !important;
+  max-height: var(--cv-media-poster-height) !important;
+  aspect-ratio: 2 / 3 !important;
+  object-fit: cover !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --cv-media-card-width: 132px;
+    --cv-media-poster-height: 198px;
+  }
+}
+
+
+/* ===== library-card-size-fix.css (folded into media-card.css, UX review M3) ===== */
+/* Larger library cards with fewer cards per row. Loaded after the base HUD styles. */
+.cyber-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.cyber-grid .cyber-card {
+  min-width: 0;
+  min-height: 390px;
+}
+
+.cyber-grid .cyber-card img,
+.cyber-grid .cyber-card [data-poster-fallback="true"] {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  min-height: 300px;
+  object-fit: cover;
+}
+
+/* Selected library item becomes a 3D holographic card. */
+.cyber-home section.grid > aside.cyber-terminal-panel {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  perspective: 1200px;
+  border-color: rgba(0, 245, 255, 0.5);
+  background:
+    linear-gradient(145deg, rgba(0, 245, 255, 0.12), rgba(189, 0, 255, 0.1) 46%, rgba(5, 5, 10, 0.94)),
+    rgba(5, 5, 10, 0.9);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 0 30px rgba(0, 245, 255, 0.28),
+    18px 24px 70px rgba(0, 0, 0, 0.62),
+    -10px -8px 45px rgba(189, 0, 255, 0.18);
+  transform: rotateY(-5deg) rotateX(2deg) translateZ(0);
+  transition: transform 260ms ease, box-shadow 260ms ease, border-color 260ms ease;
+}
+
+.cyber-home section.grid > aside.cyber-terminal-panel:hover,
+.cyber-home section.grid > aside.cyber-terminal-panel:focus-within {
+  transform: rotateY(0deg) rotateX(0deg) translateZ(18px);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 0 42px rgba(0, 245, 255, 0.4),
+    0 26px 86px rgba(0, 0, 0, 0.7),
+    0 0 52px rgba(189, 0, 255, 0.24);
+}
+
+.cyber-home section.grid > aside.cyber-terminal-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  background:
+    linear-gradient(90deg, transparent, rgba(0, 245, 255, 0.18), transparent),
+    repeating-linear-gradient(0deg, transparent 0 5px, rgba(255, 255, 255, 0.025) 6px);
+  background-size: 220% 100%, 100% 100%;
+  animation: selectedCardHoloSweep 4.8s linear infinite;
+  mix-blend-mode: screen;
+}
+
+.cyber-home section.grid > aside.cyber-terminal-panel > * {
+  position: relative;
+  z-index: 2;
+  transform: translateZ(28px);
+}
+
+.cyber-home section.grid > aside.cyber-terminal-panel img,
+.cyber-home section.grid > aside.cyber-terminal-panel [data-poster-fallback="true"] {
+  transform: translateZ(46px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 26px rgba(0, 245, 255, 0.2);
+}
+
+@keyframes selectedCardHoloSweep {
+  from { background-position: 140% 0, 0 0; }
+  to { background-position: -120% 0, 0 0; }
+}
+
+@media (min-width: 1280px) {
+  .cyber-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1680px) {
+  .cyber-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1279px) and (min-width: 768px) {
+  .cyber-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .cyber-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cyber-grid .cyber-card {
+    min-height: 320px;
+  }
+
+  .cyber-grid .cyber-card img,
+  .cyber-grid .cyber-card [data-poster-fallback="true"] {
+    min-height: 230px;
+  }
+
+  .cyber-home section.grid > aside.cyber-terminal-panel {
+    position: relative;
+    top: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cyber-home section.grid > aside.cyber-terminal-panel,
+  .cyber-home section.grid > aside.cyber-terminal-panel:hover,
+  .cyber-home section.grid > aside.cyber-terminal-panel:focus-within {
+    transform: none;
+    transition: none;
+  }
+
+  .cyber-home section.grid > aside.cyber-terminal-panel::after {
+    animation: none;
+  }
+}
+

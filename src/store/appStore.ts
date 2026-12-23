@@ -363,7 +363,7 @@ const DEFAULT_FEATURE_SETTINGS: Record<
 
 // ── Premium settings defaults ──
 const DEFAULT_SETTINGS: Record<string, string> = {
-  theme: "vidhub_flagship",
+  theme: "obsidian",
   splash_enabled: "true",
   sidebar_collapsed: "false",
   motion_enabled: "true",
@@ -393,7 +393,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   // Theme
-  currentTheme: "vidhub_flagship",
+  currentTheme: "obsidian",
   setTheme: (theme) => set({ currentTheme: theme }),
 
   // Library
@@ -547,7 +547,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const settings: Record<string, string> = {};
     let activeTab: TabId = "home";
     let sidebarCollapsed = false;
-    let currentTheme = "vidhub_flagship";
+    let currentTheme = "obsidian";
     let libraryView: "list" | "card" = "card";
     let featureSettings = { ...DEFAULT_FEATURE_SETTINGS };
     let metadataProviders = [...DEFAULT_PROVIDERS];

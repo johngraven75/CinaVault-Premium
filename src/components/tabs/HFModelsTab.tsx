@@ -130,7 +130,7 @@ export default function HFModelsTab() {
 
   return (
     <div className="space-y-5">
-      <TabBanner icon={Sparkles} eyebrow="Public Model Intelligence" title="Hugging Face Models" subtitle="Search and select free, public, ungated reasoning models for CinaVault AI." accent="from-amber-300/30 to-fuchsia-500/10" accentText="text-amber-100" />
+      <TabBanner icon={Sparkles} eyebrow="Advanced AI" title="AI Models" subtitle="Choose the model CinaVault uses for its AI features." accent="from-amber-300/30 to-fuchsia-500/10" accentText="text-amber-100" />
       <section className="glass-panel p-5">
         <h3 className="flex items-center gap-2 text-lg font-bold">
           <Brain className="text-cv-accent" /> Hugging Face Models

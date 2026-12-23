@@ -24,8 +24,8 @@ export default {
         },
       },
       fontFamily: {
-        display: ["Inter", "SF Pro Display", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "Fira Code", "monospace"],
+        display: ["Segoe UI Variable Display", "Segoe UI", "system-ui", "sans-serif"],
+        mono: ["Cascadia Code", "Consolas", "monospace"],
       },
       backdropBlur: {
         xs: "2px",
