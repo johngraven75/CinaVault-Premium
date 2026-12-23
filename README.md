@@ -74,8 +74,8 @@ once their pull request is merged and a new release is published.
 |---|---|
 | **Unified library** | Local drives, NAS shares and cloud folders are scanned into one library, and each work appears once, shown as its best copy. |
 | **Metadata** | TMDB, OMDb and Fanart (with your keys); TVMaze, Cinemeta and others without keys; Kodi `.nfo` import and release-name cleanup. |
-| **Offline AI** | A bundled CLIP vision model identifies films and checks posters with no account, key or network ([docs](docs/LOCAL_AI.md)). |
-| **Holographic agent** | A 3D animated assistant that can search, play and manage the library. Chat answers come from the Hugging Face router with the uncensored `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2` model by default; that path needs an HF token plus Inference credits or PRO — free HF accounts get $0 monthly Inference credits (see [docs/LOCAL_AI.md](docs/LOCAL_AI.md)). |
+| **Offline AI** | A bundled CLIP vision model identifies films and checks posters with no account, key or network ([docs](docs/LOCAL_AI.md)). At boot, idle-time passes verify unverified posters against their titles and tag posters that have no vision record yet, filling only empty genre/year fields. A further pass cross-checks stored title/year against each poster with the local vision model; that pass now runs automatically at boot (PR #226, merged 2026-12-23), with controls in AI Diagnostics, and ships in v2.1.7 Beta 7. |
+| **Holographic agent** | A 3D animated assistant that can search, play and manage the library. Chat answers come from a local Ollama model by default — the uncensored, vision-capable `huihui_ai/qwen3-vl-abliterated:8b-thinking`, with no account, key or credits. The Hugging Face router (uncensored `huihui-ai/Qwen2.5-7B-Instruct-abliterated-v2`) remains an opt-in alternative; that path needs an HF token plus Inference credits or PRO — free HF accounts get $0 monthly Inference credits (see [docs/LOCAL_AI.md](docs/LOCAL_AI.md)). |
 | **Built-in player** | Direct play when the file can be decoded, and on-the-fly H.264/AAC transcoding (with GPU encoders) when it can't. Resume, skip intro/credits, next up and gapless. |
 | **Media server** | An embedded HTTP server for LAN and remote devices, with accounts, API keys, a bandwidth cap, a cache layer and an optional relay or WireGuard tunnel. |
 | **Households** | Profiles with their own progress and watchlist, parental controls behind a PIN, an activity log and webhooks. |
@@ -92,6 +92,7 @@ flowchart LR
     UI["Tabs, shelves and player"]
     HOLO["Holographic agent"]
     VISION["Local CLIP vision<br/>(ONNX in WebView)"]
+    AUTOV["Boot AI passes (idle)<br/>poster autopilot · vision tagging"]
     FLAGS["Feature switches<br/>featureDefaults.json"]
   end
 
@@ -115,6 +116,7 @@ flowchart LR
 
   UI --> CMDS
   HOLO --> CMDS
+  AUTOV --> CMDS
   FLAGS --> CMDS
   CMDS --> SCAN & META & LIB & PLAY & USERS
   SCAN --> DB

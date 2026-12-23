@@ -31,6 +31,8 @@ carry the same identity (enforced by `tests/buildNumberDriftGuard.test.mjs`).
 |---|---|
 | [LIBRARY_ENGINE.md](LIBRARY_ENGINE.md) | Unified library, duplicate finder and first-run setup |
 | [LOCAL_AI.md](LOCAL_AI.md) | The offline CLIP vision model: bundling, runtime and offline behavior |
+| [AI_FEATURES.md](AI_FEATURES.md) | The six local AI capabilities: agent tools, semantic search, vision verification, skip detection, taste profile, model registry |
+| [UI_SKIN.md](UI_SKIN.md) | The cinematic home skin, hero and themes |
 | [HLS_STREAM_SUPPORT.md](HLS_STREAM_SUPPORT.md) | HLS and live stream playback |
 | [WIREGUARD_READINESS_AUTOCONNECT.md](WIREGUARD_READINESS_AUTOCONNECT.md) | WireGuard profiles and auto-connect for remote access |
 | [NATIVE_SERVER_INTEGRATION_TESTS.md](NATIVE_SERVER_INTEGRATION_TESTS.md) | How the embedded server is tested end to end |
