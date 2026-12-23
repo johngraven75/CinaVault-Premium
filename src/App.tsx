@@ -46,6 +46,10 @@ import { AI_MEDIA_AGENT_ENABLED } from "./services/aiMediaAgent";
 import { startAiMediaAutopilot } from "./services/aiMediaAutopilot";
 import { requestStopPosterAutopilot, startPosterAutopilot } from "./services/aiPosterAutopilot";
 import {
+  requestStopMetadataVerificationAutopilot,
+  startMetadataVerificationAutopilot,
+} from "./services/metadataVerificationAutopilot";
+import {
   requestStopVisionPass,
   startVisionPass,
   summarizeVisionPass,
@@ -431,12 +435,13 @@ export default function App(): JSX.Element {
   // check unverified posters and read new ones in the background. No user
   // input; a Hugging Face token only adds printed-text reading.
   //
-  // AI fix: the two passes used to fire 8 s after launch and run chained on
+  // AI fix: the passes used to fire 8 s after launch and run chained on
   // the main thread, freezing the UI in bursts. They now wait for true idle
   // (30 s at the latest), yield between passes, and surface progress through
   // the status messages. The effect cleanup is the stop: it cancels the
   // deferred start and asks any running pass to stop at its next item
-  // boundary (requestStopPosterAutopilot / requestStopVisionPass).
+  // boundary (requestStopPosterAutopilot / requestStopVisionPass /
+  // requestStopMetadataVerificationAutopilot).
   useEffect(() => {
     let cancelled = false;
     const cancelIdle = scheduleWhenIdle(() => {
@@ -459,6 +464,19 @@ export default function App(): JSX.Element {
         if (cancelled) return;
         const summary = vision && summarizeVisionPass(vision);
         if (summary) addStatusMessage(summary);
+        // Yield again before the third pass so the UI breathes.
+        await yieldToUI();
+        if (cancelled) return;
+        addStatusMessage("Vision ID is verifying posters against their titles in the background…");
+        const verification = await startMetadataVerificationAutopilot();
+        if (cancelled) return;
+        if (verification?.errorCode) {
+          addStatusMessage("Vision ID check could not run — the local AI model is unavailable.");
+        } else if (verification && verification.flagged.length > 0) {
+          addStatusMessage(
+            `Vision ID checked ${verification.checked} posters: ${verification.flagged.length} look mismatched and were flagged for review.`,
+          );
+        }
       })();
     }, 30_000);
     return () => {
@@ -466,6 +484,7 @@ export default function App(): JSX.Element {
       cancelIdle();
       requestStopPosterAutopilot();
       requestStopVisionPass();
+      requestStopMetadataVerificationAutopilot();
     };
   }, [addStatusMessage]);
 
