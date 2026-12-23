@@ -152,9 +152,9 @@ both passes at their next item boundary.
 The vision-verified metadata pass (`src/services/metadataVerification.ts`)
 cross-checks stored title/year against each poster with the local
 vision model and stores mismatch flags under `ai_metadata_flags_v1`.
-On `main` the app does not start that pass automatically yet; open
-PR #226 adds the boot autopilot and the AI Diagnostics controls,
-pending merge.
+Since PR #226 (merged 2026-12-23) the app starts that pass
+automatically at boot via the autopilot, with the AI Diagnostics
+controls; it ships in v2.1.7 Beta 7.
 
 ## Beyond chat
 

@@ -45,12 +45,12 @@ The pass is cancellable, per-item timed out, and never blocks the UI.
 
 Service: `src/services/metadataVerification.ts`.
 
-Triggering, stated precisely: on `main` today the pass is a service —
-mismatch flags persist under the `ai_metadata_flags_v1` setting — but
-the app does not start it automatically yet. Open PR #226 adds the
-idle-time boot autopilot (setting `ai_metadata_autoverify`) plus the
-AI Diagnostics toggle and Run Vision ID Check Now button; until that
-PR merges, automatic verification is not part of the shipped app.
+Triggering, stated precisely: the pass persists mismatch flags under
+the `ai_metadata_flags_v1` setting, and since PR #226 (merged
+2026-12-23) the app also starts it automatically at boot through the
+idle-time autopilot (setting `ai_metadata_autoverify`), with the
+AI Diagnostics toggle and Run Vision ID Check Now button; automatic
+verification ships in v2.1.7 Beta 7.
 
 ### 4. Local intro / credits detection
 ffmpeg samples each file's head and tail with `blackdetect` +
