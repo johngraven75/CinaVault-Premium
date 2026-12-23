@@ -570,3 +570,30 @@
     animation: none !important;
   }
 }
+
+.cv-page-heading {
+  margin: 0 14px;
+  padding: 18px 12px 4px;
+}
+.cv-page-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cv-accent);
+}
+.cv-page-title {
+  margin-top: 2px;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: var(--cv-text);
+}
+.cv-page-subtitle {
+  margin-top: 4px;
+  max-width: 760px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cv-subtext);
+}

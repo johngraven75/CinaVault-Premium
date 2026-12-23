@@ -675,7 +675,7 @@ export default function HomeTab(): JSX.Element {
               {heroItem ? (
                 <>
                   <button type="button" onClick={() => void handlePlay(heroItem)} className="cyber-button"><Play size={15} /> Quick Play</button>
-                  <button type="button" onClick={() => setSelectedMedia(heroItem)} className="cyber-button"><Sparkles size={15} /> Open Terminal Panel</button>
+                  <button type="button" onClick={() => setSelectedMedia(heroItem)} className="cyber-button"><Sparkles size={15} /> Details</button>
                   <button type="button" onClick={() => void handleCheckMetadata(heroItem)} className="cyber-button is-amber"><Search size={15} /> Check Metadata</button>
                 </>
               ) : (
@@ -786,7 +786,7 @@ export default function HomeTab(): JSX.Element {
         {selectedMedia && (
           <motion.aside key={selectedMedia.id || selectedMedia.title} initial={{ opacity: 0, x: 36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 36, scale: 0.97 }} transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }} className="cyber-terminal-panel holo-glass-panel p-4">
             <div className="mb-4 flex items-start justify-between gap-3">
-              <div><div className="cyber-eyebrow flex items-center gap-2"><Sparkles size={13} /> Terminal Panel</div><h3 className="mt-1 text-xl font-black leading-tight text-cv-text">{selectedMedia.title}</h3></div>
+              <div><div className="cyber-eyebrow flex items-center gap-2"><Sparkles size={13} /> Details</div><h3 className="mt-1 text-xl font-black leading-tight text-cv-text">{selectedMedia.title}</h3></div>
               <button type="button" onClick={() => setSelectedMedia(null)} className="cyber-button h-10 w-10 px-0" title="Close terminal panel"><X size={15} /></button>
             </div>
             <MediaPosterImage path={selectedMedia.poster_path || selectedMedia.backdrop_path} alt={selectedMedia.title} className="mb-4 max-h-72 w-full rounded border border-cyan-300/25 object-cover opacity-90" fallbackClassName="mb-4 flex h-56 w-full items-center justify-center rounded border border-cyan-300/25 bg-black/40" fallbackSize={46} />

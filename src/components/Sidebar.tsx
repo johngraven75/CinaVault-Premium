@@ -28,7 +28,7 @@ interface NavItem {
   id: TabId;
   label: string;
   icon: LucideIcon;
-  zone: "Experience" | "Infrastructure" | "Intelligence";
+  zone: "Browse" | "System";
   detail: string;
   accent: string;
 }
@@ -36,123 +36,119 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     id: "home",
-    label: "Library",
+    label: "Home",
     icon: Home,
-    zone: "Experience",
-    detail: "Browse & play",
+    zone: "Browse",
+    detail: "Watch and browse",
     accent: "from-cyan-300/34 to-blue-500/10",
   },
   {
     id: "livetv",
     label: "Live TV",
     icon: Tv,
-    zone: "Experience",
-    detail: "Channels & guide",
+    zone: "Browse",
+    detail: "Channels and guide",
     accent: "from-fuchsia-400/32 to-purple-500/10",
   },
   {
     id: "downloads",
     label: "Downloads",
     icon: Download,
-    zone: "Experience",
-    detail: "Acquisition queue",
+    zone: "Browse",
+    detail: "Downloads and imports",
     accent: "from-amber-300/30 to-orange-500/10",
   },
   {
     id: "casting",
-    label: "Casting Center",
+    label: "Casting",
     icon: Cast,
-    zone: "Experience",
-    detail: "Discover & beam",
+    zone: "Browse",
+    detail: "Play on another screen",
     accent: "from-fuchsia-300/30 to-cyan-400/10",
   },
   {
     id: "sources",
-    label: "Sources",
+    label: "Media Sources",
     icon: FolderOpen,
-    zone: "Infrastructure",
-    detail: "Ingest libraries",
+    zone: "Browse",
+    detail: "Folders, drives and shares",
     accent: "from-emerald-300/30 to-cyan-500/10",
   },
   {
     id: "server",
     label: "Server",
     icon: Server,
-    zone: "Infrastructure",
-    detail: "Core services",
+    zone: "System",
+    detail: "Sharing and status",
     accent: "from-blue-300/32 to-indigo-500/10",
   },
   {
     id: "remote",
-    label: "Remote",
+    label: "Remote Access",
     icon: Router,
-    zone: "Infrastructure",
-    detail: "Reachability & relay",
+    zone: "System",
+    detail: "Watch away from home",
     accent: "from-cyan-300/30 to-violet-500/10",
   },
   {
     id: "security",
     label: "Security",
     icon: Shield,
-    zone: "Infrastructure",
-    detail: "Identity & privacy",
+    zone: "System",
+    detail: "Privacy and protection",
     accent: "from-emerald-300/28 to-teal-500/10",
   },
   {
     id: "ai",
-    label: "AI Autopilot",
+    label: "AI",
     icon: BrainCircuit,
-    zone: "Intelligence",
-    detail: "Automate media",
+    zone: "Browse",
+    detail: "Identification and posters",
     accent: "from-fuchsia-400/34 to-cyan-400/10",
   },
   {
     id: "hf-models",
-    label: "HF Models",
+    label: "AI Models",
     icon: Sparkles,
-    zone: "Intelligence",
-    detail: "Free model catalog",
+    zone: "System",
+    detail: "Advanced model choices",
     accent: "from-amber-300/30 to-fuchsia-500/10",
   },
   {
     id: "plugins",
     label: "Extensions",
     icon: Puzzle,
-    zone: "Intelligence",
-    detail: "Providers & tools",
+    zone: "System",
+    detail: "Providers and tools",
     accent: "from-violet-400/30 to-pink-500/10",
   },
   {
     id: "cloud",
     label: "Cloud & NAS",
     icon: Cloud,
-    zone: "Intelligence",
-    detail: "Storage mesh",
+    zone: "System",
+    detail: "Cloud and network storage",
     accent: "from-sky-300/30 to-blue-500/10",
   },
   {
     id: "advanced",
     label: "Advanced",
     icon: Sliders,
-    zone: "Intelligence",
-    detail: "Diagnostics & tuning",
+    zone: "System",
+    detail: "Diagnostics and repair",
     accent: "from-orange-300/28 to-fuchsia-500/10",
   },
   {
     id: "settings",
     label: "Settings",
     icon: Settings,
-    zone: "Intelligence",
-    detail: "Experience control",
+    zone: "Browse",
+    detail: "Appearance and preferences",
     accent: "from-slate-200/24 to-cyan-500/10",
   },
 ];
 
-const ZONES: NavItem["zone"][] = [
-  "Experience",
-  "Infrastructure",
-  "Intelligence",
-];
+const ZONES: NavItem["zone"][] = ["Browse", "System"];
 
 function NavItemButton({
   item,
@@ -259,7 +255,7 @@ export default function Sidebar(): JSX.Element {
               className="min-w-0"
             >
               <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.28em] text-cyan-200">
-                <Film size={11} /> Spatial Media OS
+                <Film size={11} /> Premium Media Server
               </div>
               <div className="truncate text-xl font-black tracking-[-0.03em] text-white">
                 CinaVault
@@ -299,11 +295,11 @@ export default function Sidebar(): JSX.Element {
               {!sidebarCollapsed && (
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 text-[10px] font-extrabold text-white">
-                    <Sparkles size={11} className="text-fuchsia-300" /> AI Autopilot
+                    <Sparkles size={11} className="text-fuchsia-300" /> AI
                   </div>
                   <div className="truncate text-[9px] uppercase tracking-[0.16em] text-slate-500">
                     {autopilotEnabled
-                      ? "Scanning · enriching · repairing"
+                      ? "Checking and improving your library"
                       : "Manual mode"}
                   </div>
                 </div>
