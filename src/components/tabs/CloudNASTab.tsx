@@ -653,7 +653,7 @@ export default function CloudNASTab() {
 
   return (
     <div className="space-y-5">
-      <TabBanner icon={Cloud} eyebrow="Storage Fabric" title="Cloud Mesh" subtitle="Unify NAS devices, cloud providers, sync paths, and distributed media storage." accent="from-sky-300/30 to-blue-500/10" accentText="text-sky-100" />
+      <TabBanner icon={Cloud} eyebrow="Storage" title="Cloud & NAS" subtitle="Connect cloud storage and network drives in one place." accent="from-sky-300/30 to-blue-500/10" accentText="text-sky-100" />
       {/* ── Cloud Storage ── */}
       <div className="cv-card p-4">
         <div className="flex items-center gap-2 mb-4">

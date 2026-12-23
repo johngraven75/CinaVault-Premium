@@ -70,6 +70,8 @@ once their pull request is merged and a new release is published.
 
 ## Highlights
 
+**Everything included — no subscription, no account, no paywall.** Remote access, transcoding, intro skip and local AI are in the box. By contrast, Plex Pass lifetime is $749.99 and Emby Premiere is $119 lifetime.
+
 | Area | What you get |
 |---|---|
 | **Unified library** | Local drives, NAS shares and cloud folders are scanned into one library, and each work appears once, shown as its best copy. |

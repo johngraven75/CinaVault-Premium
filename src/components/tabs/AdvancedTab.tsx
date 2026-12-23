@@ -117,7 +117,7 @@ export default function AdvancedTab() {
 
   return (
     <div className="space-y-5">
-      <TabBanner icon={Sliders} eyebrow="Expert Systems" title="Control Lab" subtitle="Deep diagnostics, repair controls, platform tuning, and advanced operational tooling." accent="from-orange-300/28 to-fuchsia-500/10" accentText="text-orange-100" />
+      <TabBanner icon={Sliders} eyebrow="Expert tools" title="Advanced" subtitle="Diagnostics, repair controls, and detailed settings for experienced users." accent="from-orange-300/28 to-fuchsia-500/10" accentText="text-orange-100" />
       <DuplicateFinder />
 
       {/* Feature Matrix */}

@@ -361,8 +361,14 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
+export const DEFAULT_THEME_ID = "vidhub_flagship";
+
+export function resolveTheme(themeId: string): ThemePreset {
+  return THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS.find((t) => t.id === DEFAULT_THEME_ID) || THEME_PRESETS[0];
+}
+
 export function applyTheme(themeId: string): void {
-  const theme = THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[1];
+  const theme = resolveTheme(themeId);
   const root = document.documentElement;
   Object.entries(theme.colors).forEach(([key, value]) => {
     root.style.setProperty(`--cv-${key}`, value);
@@ -371,5 +377,5 @@ export function applyTheme(themeId: string): void {
 }
 
 export function getThemeById(id: string): ThemePreset {
-  return THEME_PRESETS.find((t) => t.id === id) || THEME_PRESETS[1];
+  return resolveTheme(id);
 }
