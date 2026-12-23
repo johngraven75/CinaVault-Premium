@@ -13,6 +13,17 @@
   <b>v2.1.7 · Build 218</b> · Tauri 2 · Rust · React 19 · SQLite
 </p>
 
+<p align="center">
+  <a href="https://github.com/johngraven75/CinaVault-Premium/releases/download/promo-60s/cinavault-premium-promo-60s-web.mp4">
+    <img src="docs/promotions/cinavault-promo-60s-poster.jpg" alt="Watch the CinaVault Premium 60-second promo" width="720" />
+  </a>
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/johngraven75/CinaVault-Premium/releases/download/promo-60s/cinavault-premium-promo-60s-web.mp4">▶ Watch: CinaVault Premium in 60 seconds</a></b><br />
+  Our droid presenter tours the unified library, offline AI identification and poster ID, the built-in media server, and the Windows, Linux, Android and iOS editions. Also on the <a href="https://github.com/johngraven75/CinaVault-Premium/releases/tag/promo-60s">promo release page</a>.
+</p>
+
 ---
 
 ## Latest release
