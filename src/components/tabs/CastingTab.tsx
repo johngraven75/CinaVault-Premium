@@ -180,7 +180,7 @@ export default function CastingTab() {
       <TabBanner
         icon={Cast}
         eyebrow="Connected Experience"
-        title="Casting Center"
+        title="Casting"
         subtitle="Discover Chromecast, AirPlay, Smart View, and DLNA receivers on the network, connect, and beam what's playing."
         accent="from-fuchsia-500/25 to-cyan-400/15"
         accentText="text-fuchsia-100"
