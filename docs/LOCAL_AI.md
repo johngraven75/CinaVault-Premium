@@ -105,6 +105,7 @@ of the box and is no longer the default.
   - `identifyFromCandidates(item, candidates)` ranks the results of the `search_metadata` command by title, year and poster similarity. It returns `autoApply: true` only when the best score is at least 0.82 and leads the runner-up by at least 0.08.
   - `searchAndIdentify(item, provider)` calls `search_metadata` and then `identifyFromCandidates`.
   - All scoring rules are pure functions and are tested in `tests/localVision.test.mjs` (`npm run test:local-vision`).
+- `src/services/posterVisionPass.ts` runs the boot vision tagging pass, and `src/services/aiPosterAutopilot.ts` the boot poster verification pass (see "At boot"). `src/services/metadataVerification.ts` holds the title/year verification pass and its flag store.
 
 ## Platform requirements
 
@@ -138,6 +139,22 @@ after launch. It warms the model and then checks unverified library items that a
 - A poster that is clearly art for a different title is counted as mismatched.
 
 It never deletes or rewrites anything. To turn it off, set `ai_poster_autoverify` to `false`. The app CSP allows `'wasm-unsafe-eval'` so ONNX Runtime can compile its WASM.
+
+The same idle effect then runs the poster vision pass
+(`src/services/posterVisionPass.ts`, `startVisionPass`): every title
+with a poster and no vision record gets CLIP insights (kind, genres,
+moods, era, tags), and empty genre/year fields are filled — values
+from TMDB/OMDb/NFO are never replaced. The pass is governed by the
+`ai_vision_tags` setting, and its optional cloud poster read
+(`ai_vision_cloud_read`) is capped per pass. The effect cleanup stops
+both passes at their next item boundary.
+
+The vision-verified metadata pass (`src/services/metadataVerification.ts`)
+cross-checks stored title/year against each poster with the local
+vision model and stores mismatch flags under `ai_metadata_flags_v1`.
+On `main` the app does not start that pass automatically yet; open
+PR #226 adds the boot autopilot and the AI Diagnostics controls,
+pending merge.
 
 ## Beyond chat
 

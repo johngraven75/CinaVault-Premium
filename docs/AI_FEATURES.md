@@ -45,6 +45,13 @@ The pass is cancellable, per-item timed out, and never blocks the UI.
 
 Service: `src/services/metadataVerification.ts`.
 
+Triggering, stated precisely: on `main` today the pass is a service —
+mismatch flags persist under the `ai_metadata_flags_v1` setting — but
+the app does not start it automatically yet. Open PR #226 adds the
+idle-time boot autopilot (setting `ai_metadata_autoverify`) plus the
+AI Diagnostics toggle and Run Vision ID Check Now button; until that
+PR merges, automatic verification is not part of the shipped app.
+
 ### 4. Local intro / credits detection
 ffmpeg samples each file's head and tail with `blackdetect` +
 `silencedetect`; the heuristic in `src-tauri/src/skip_detection.rs`
