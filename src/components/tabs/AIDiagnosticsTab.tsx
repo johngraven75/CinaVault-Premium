@@ -44,6 +44,15 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { IS_STORE_SAFE } from "../../config/edition";
 import { TimeoutError, withTimeout, yieldToUI } from "../../services/timeout";
+import {
+  AI_METADATA_AUTOVERIFY_SETTING,
+  beginMetadataVerificationPass,
+  isMetadataVerificationAutopilotEnabled,
+} from "../../services/metadataVerificationAutopilot";
+import {
+  loadMetadataFlags,
+  type VerificationPassHandle,
+} from "../../services/metadataVerification";
 
 /** AI calls fail fast instead of hanging the tab: 45 s for a query/inference. */
 const AI_CALL_TIMEOUT_MS = 45_000;
@@ -298,6 +307,12 @@ export default function AIDiagnosticsTab() {
   const [adultProviderValues, setAdultProviderValues] = useState<Record<string, string>>({});
   const [adultProviderNotice, setAdultProviderNotice] = useState("");
   const [adultProviderBusy, setAdultProviderBusy] = useState<string | null>(null);
+  const [visionIdAutoEnabled, setVisionIdAutoEnabled] = useState(true);
+  const [visionIdRunning, setVisionIdRunning] = useState(false);
+  const [visionIdProgress, setVisionIdProgress] = useState<{ done: number; total: number } | null>(null);
+  const [visionIdSummary, setVisionIdSummary] = useState<{ checked: number; flagged: number; errorCode: string | null } | null>(null);
+  const [visionIdFlagCount, setVisionIdFlagCount] = useState(0);
+  const visionIdHandleRef = useRef<VerificationPassHandle | null>(null);
   const [history, setHistory] = useState<
     { query: string; result: any; time: string }[]
   >([]);
@@ -356,6 +371,57 @@ export default function AIDiagnosticsTab() {
   useEffect(() => {
     if (showConfig) void loadAdultProviders();
   }, [showConfig, loadAdultProviders]);
+
+  const loadVisionIdState = useCallback(async () => {
+    const setting = await invoke<string | null>("get_setting", {
+      key: AI_METADATA_AUTOVERIFY_SETTING,
+    }).catch(() => null);
+    setVisionIdAutoEnabled(isMetadataVerificationAutopilotEnabled(setting));
+    const flags = await loadMetadataFlags().catch(() => []);
+    setVisionIdFlagCount(flags.length);
+  }, []);
+
+  useEffect(() => {
+    void loadVisionIdState();
+  }, [loadVisionIdState]);
+
+  const setVisionIdAuto = async (enabled: boolean) => {
+    setVisionIdAutoEnabled(enabled);
+    await invoke("set_setting", {
+      key: AI_METADATA_AUTOVERIFY_SETTING,
+      value: enabled ? "true" : "false",
+    }).catch(() => undefined);
+  };
+
+  const runVisionIdCheck = async () => {
+    if (visionIdRunning) return;
+    setVisionIdRunning(true);
+    setVisionIdSummary(null);
+    setVisionIdProgress(null);
+    try {
+      const handle = await beginMetadataVerificationPass((done, total) =>
+        setVisionIdProgress({ done, total }),
+      );
+      visionIdHandleRef.current = handle;
+      const outcome = await handle.promise;
+      setVisionIdSummary({
+        checked: outcome.checked,
+        flagged: outcome.flagged.length,
+        errorCode: outcome.errorCode,
+      });
+      const flags = await loadMetadataFlags().catch(() => []);
+      setVisionIdFlagCount(flags.length);
+    } catch (error) {
+      addStatusMessage(`Vision ID check failed: ${error}`);
+    } finally {
+      visionIdHandleRef.current = null;
+      setVisionIdRunning(false);
+    }
+  };
+
+  const stopVisionIdCheck = () => {
+    visionIdHandleRef.current?.stop();
+  };
 
   const saveAdultProviders = async () => {
     setAdultProviderBusy("save");
@@ -1369,6 +1435,54 @@ export default function AIDiagnosticsTab() {
           </motion.div>
         </div>
       )}
+
+      <div className="glass-panel p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <ShieldCheck size={16} className="text-cv-accent" /> Vision ID — Poster Verification
+          </h3>
+          {visionIdRunning ? (
+            <button onClick={stopVisionIdCheck} className="cv-btn cv-btn-danger text-xs">
+              <Square size={12} /> Stop
+            </button>
+          ) : (
+            <button onClick={() => void runVisionIdCheck()} className="cv-btn cv-btn-primary text-xs">
+              <Sparkles size={12} /> Run Vision ID Check Now
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-cv-subtext mb-4">
+          The local vision model reads each poster and checks it against the stored title and
+          year. Mismatches are flagged for review — nothing is changed or deleted.
+        </p>
+        <label className="flex items-center gap-2 text-xs font-semibold">
+          <input
+            type="checkbox"
+            checked={visionIdAutoEnabled}
+            onChange={(event) => void setVisionIdAuto(event.target.checked)}
+          />
+          Run automatically at startup
+        </label>
+        <div className="mt-3 text-[10px] text-cv-subtext">
+          {visionIdFlagCount > 0
+            ? `${visionIdFlagCount} poster${visionIdFlagCount === 1 ? "" : "s"} currently flagged as mismatched.`
+            : "No posters are currently flagged as mismatched."}
+        </div>
+        {visionIdRunning && (
+          <div className="mt-2 text-[10px] text-cv-subtext tabular-nums">
+            {visionIdProgress
+              ? `Checking ${visionIdProgress.done} / ${visionIdProgress.total} posters…`
+              : "Starting…"}
+          </div>
+        )}
+        {visionIdSummary && !visionIdRunning && (
+          <div className="mt-2 text-[10px] text-cv-subtext">
+            {visionIdSummary.errorCode
+              ? "The check could not run — the local AI model is unavailable."
+              : `Checked ${visionIdSummary.checked} posters: ${visionIdSummary.flagged} newly flagged as mismatched.`}
+          </div>
+        )}
+      </div>
 
       {(aiResult || history.length > 0) && (
         <div className="glass-panel p-5">
