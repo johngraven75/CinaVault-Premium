@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/johngraven75/CinaVault-Premium/releases/download/promo-60s/cinavault-premium-promo-60s-web.mp4">▶ Watch: CinaVault Premium in 60 seconds</a></b><br />
+  <b><a href="https://github.com/johngraven75/CinaVault-Premium/releases/download/promo-60s/cinavault-premium-promo-60s-web.mp4">▶ Watch: CinaVault Premium — the full tour, now with Vision ID</a></b><br />
   Our droid presenter tours the unified library, offline AI identification and poster ID, the built-in media server, and the Windows, Linux, Android and iOS editions. Also on the <a href="https://github.com/johngraven75/CinaVault-Premium/releases/tag/promo-60s">promo release page</a>.
 </p>
 
