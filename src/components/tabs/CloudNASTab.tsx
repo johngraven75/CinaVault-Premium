@@ -653,7 +653,25 @@ export default function CloudNASTab() {
 
   return (
     <div className="space-y-5">
-      <TabBanner icon={Cloud} eyebrow="Storage Fabric" title="Cloud Mesh" subtitle="Unify NAS devices, cloud providers, sync paths, and distributed media storage." accent="from-sky-300/30 to-blue-500/10" accentText="text-sky-100" />
+      <TabBanner icon={Cloud} eyebrow="Storage" title="Cloud & NAS" subtitle="Connect cloud storage and network drives in one place." accent="from-sky-300/30 to-blue-500/10" accentText="text-sky-100" />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Cloud and NAS summary">
+        <div className="cv-card p-3">
+          <div className="text-xs text-cv-subtext">Cloud services connected</div>
+          <div className="mt-1 text-xl font-black text-cv-text">{Object.values(cloudServices).filter((service) => service.status === "connected").length}</div>
+        </div>
+        <div className="cv-card p-3">
+          <div className="text-xs text-cv-subtext">NAS profiles</div>
+          <div className="mt-1 text-xl font-black text-cv-text">{nasProfiles.length}</div>
+        </div>
+        <div className="cv-card p-3">
+          <div className="text-xs text-cv-subtext">Synology</div>
+          <div className="mt-1 text-xl font-black text-cv-text">{synoConnected ? "Connected" : "Not connected"}</div>
+        </div>
+        <div className="cv-card p-3">
+          <div className="text-xs text-cv-subtext">WD</div>
+          <div className="mt-1 text-xl font-black text-cv-text">{wdConnected ? "Connected" : "Not connected"}</div>
+        </div>
+      </section>
       {/* ── Cloud Storage ── */}
       <div className="cv-card p-4">
         <div className="flex items-center gap-2 mb-4">

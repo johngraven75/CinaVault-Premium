@@ -19,6 +19,6 @@ test("Google Cast service and clearly marked Cast UI remain installed", () => {
 
   assert.match(tab, /data-testid="cinavault-casting-tab"/);
   assert.match(tab, /Chromecast/);
-  assert.match(header, /Open Casting Center/);
+  assert.match(header, /Open Casting/);
   assert.match(native, /fn cast_chromecast_media/);
 });

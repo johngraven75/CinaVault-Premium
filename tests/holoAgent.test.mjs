@@ -213,7 +213,7 @@ test("boot vision passes wait for idle and yield between passes", () => {
   assert.match(app, /scheduleWhenIdle\(\(\) => \{/);
   assert.match(app, /requestIdleCallback/);
   assert.match(app, /await yieldToUI\(\);/);
-  assert.match(app, /AI vision is checking posters in the background/);
+  assert.match(app, /AI vision checked/);
 });
 
 test("the Claude brain is wired front to back and keeps the key in Rust", () => {

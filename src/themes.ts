@@ -42,7 +42,7 @@ function compactPreset(
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "vidhub_flagship",
-    name: "CinaVault Quantum",
+    name: "Quantum Neon",
     colors: {
       bg: "#050711",
       panel: "rgba(8, 18, 31, 0.9)",
@@ -51,15 +51,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       text: "#f4fbff",
       subtext: "#a7c8db",
       accent: "#00eaff",
-      "accent-2": "#ff7a3d",
-      "accent-3": "#92ff68",
+      "accent-2": "#37c8e8",
+      "accent-3": "#1d7ea8",
       gold: "#ffe66d",
       "row-a": "rgba(6, 18, 32, 0.72)",
       "row-b": "rgba(12, 30, 48, 0.68)",
       danger: "#ff355f",
       "neon-1": "#f7fbff",
       "neon-2": "#00eaff",
-      "neon-3": "#ff4db8",
+      "neon-3": "#37c8e8",
     },
   },
   {
@@ -361,8 +361,14 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
+export const DEFAULT_THEME_ID = "obsidian";
+
+export function resolveTheme(themeId: string): ThemePreset {
+  return THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS.find((t) => t.id === DEFAULT_THEME_ID) || THEME_PRESETS[0];
+}
+
 export function applyTheme(themeId: string): void {
-  const theme = THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[1];
+  const theme = resolveTheme(themeId);
   const root = document.documentElement;
   Object.entries(theme.colors).forEach(([key, value]) => {
     root.style.setProperty(`--cv-${key}`, value);
@@ -371,5 +377,5 @@ export function applyTheme(themeId: string): void {
 }
 
 export function getThemeById(id: string): ThemePreset {
-  return THEME_PRESETS.find((t) => t.id === id) || THEME_PRESETS[1];
+  return resolveTheme(id);
 }

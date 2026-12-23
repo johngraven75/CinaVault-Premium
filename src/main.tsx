@@ -10,7 +10,6 @@ import "./styles/metadata-actions.css";
 import "./styles/kodi-skin.css";
 import "./styles/ui-stability.css";
 import "./styles/command-palette-stability.css";
-import "./styles/library-card-size-fix.css";
 import "./styles/holo-cinema.css";
 import "./styles/feature-switches.css";
 import "./styles/discovery.css";

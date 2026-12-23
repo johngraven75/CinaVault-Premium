@@ -25,14 +25,25 @@ interface Layer {
 export default function CinematicBackdrop({
   imageSrc,
   onColor,
+  living = false,
 }: Readonly<{
   imageSrc?: string;
   onColor?: (color: RgbColor | null) => void;
+  /** Living Hero (F1): after a short dwell, the active layer slowly pans/zooms. */
+  living?: boolean;
 }>): JSX.Element {
+  const [livingActive, setLivingActive] = useState(false);
   const [layers, setLayers] = useState<Layer[]>([]);
   const [activeKey, setActiveKey] = useState(0);
   const [color, setColor] = useState<RgbColor | null>(null);
   const keyRef = useRef(0);
+
+  useEffect(() => {
+    setLivingActive(false);
+    if (!living || !imageSrc) return;
+    const timer = window.setTimeout(() => setLivingActive(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [living, imageSrc, activeKey]);
   const colorCallbackRef = useRef(onColor);
   colorCallbackRef.current = onColor;
 
@@ -140,7 +151,7 @@ export default function CinematicBackdrop({
       {layers.map((layer) => (
         <div
           key={layer.key}
-          className={`cv-cine-layer ${layer.key === activeKey ? "is-active" : ""}`}
+          className={`cv-cine-layer ${layer.key === activeKey ? "is-active" : ""} ${livingActive && layer.key === activeKey ? "is-living" : ""}`}
           style={{ backgroundImage: `url(${layer.src})` }}
         />
       ))}
