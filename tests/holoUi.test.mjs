@@ -108,7 +108,8 @@ test("app shell respects the OS motion preference and tab transitions avoid blur
   const app = read("src/App.tsx");
   // The OS preference applies unless Settings > Visual Effects turns motion off entirely.
   assert.match(app, /<MotionConfig reducedMotion=\{shell\.reduceMotion \? "always" : "user"\}>/);
-  const tabMotion = app.slice(app.indexOf("const TAB_MOTION"), app.indexOf("function findScrollableAncestor"));
+  const tabMotionStart = app.indexOf("const TAB_MOTION = {");
+  const tabMotion = app.slice(tabMotionStart, app.indexOf("};", tabMotionStart) + 2);
   assert.doesNotMatch(tabMotion, /filter/);
   for (const effect of ["MeteorShower", "ParticleField", "AIVisualizer"]) {
     assert.match(

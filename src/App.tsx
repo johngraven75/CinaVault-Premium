@@ -1,16 +1,13 @@
 // Build 140 Futuristic Application Shell compatibility retained by Build 170.
-import "./styles/poster-card-standard.css";
+import "./styles/media-card.css";
 import "./styles/cinematic-skin.css";
-import "./styles/media-row-poster-final-fix.css";
-import "./styles/media-card-hard-fix.css";
-import "./styles/media-card-final-standard.css";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FC, JSX, WheelEvent } from "react";
+import type { FC, JSX } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { BrainCircuit, Layers3, RadioTower, Sparkles } from "lucide-react";
 import { useAppStore, type TabId } from "./store/appStore";
+import { WINDOW_TITLE } from "./buildInfo";
 import { applyTheme } from "./themes";
 import "./data/pluginAdapterInitialize";
 import Sidebar from "./components/Sidebar";
@@ -36,12 +33,7 @@ import FirstRunSetup from "./components/setup/FirstRunSetup";
 import LibraryPlayer from "./components/player/LibraryPlayer";
 // The agent (WebGL head + chat) loads only when it is switched on.
 const HoloAgent = lazy(() => import("./components/agent/HoloAgent"));
-import { StatusBeacon } from "./components/holo/CinematicLoaders";
 import { pluginEngine } from "./data/pluginAdapter";
-import {
-  getWheelDeltaPixels,
-  getWheelScrolledTop,
-} from "./utils/pageWheelScroll";
 import { AI_MEDIA_AGENT_ENABLED } from "./services/aiMediaAgent";
 import { startAiMediaAutopilot } from "./services/aiMediaAutopilot";
 import { requestStopPosterAutopilot, startPosterAutopilot } from "./services/aiPosterAutopilot";
@@ -86,104 +78,30 @@ const TAB_TITLES: Record<
   TabId,
   { eyebrow: string; title: string; subtitle: string; mode: string }
 > = {
-  home: {
-    eyebrow: "Cinematic Library",
-    title: "The Vault",
-    subtitle:
-      "An AI-organized media universe with compact visual shelves, instant playback, living artwork, and automatic repair.",
-    mode: "Experience",
-  },
-  sources: {
-    eyebrow: "Autonomous Ingestion",
-    title: "Source Constellation",
-    subtitle:
-      "Connect local folders, drives, cloud storage, and network libraries. New sources scan and enrich automatically.",
-    mode: "Ingest",
-  },
-  downloads: {
-    eyebrow: "Acquisition Stream",
-    title: "Incoming Media",
-    subtitle:
-      "Observe downloads, imports, and automated handoff into the managed library pipeline.",
-    mode: "Queue",
-  },
-  livetv: {
-    eyebrow: "Broadcast Fabric",
-    title: "Live Signal",
-    subtitle:
-      "Navigate channels, guide intelligence, and live streams through a unified cinematic interface.",
-    mode: "Broadcast",
-  },
-  casting: {
-    eyebrow: "Connected Experience",
-    title: "Casting Center",
-    subtitle:
-      "Discover Chromecast, AirPlay, Smart View, and DLNA receivers on the network, connect, and beam what's playing.",
-    mode: "Beam",
-  },
-  server: {
-    eyebrow: "Embedded Media Core",
-    title: "Server Nexus",
-    subtitle:
-      "Control the zero-setup media server, runtime services, streaming health, and connected clients.",
-    mode: "Core",
-  },
-  security: {
-    eyebrow: "Trusted Compute",
-    title: "Security Matrix",
-    subtitle:
-      "Manage identity, encryption, VPN protection, threat scanning, and privacy boundaries.",
-    mode: "Guard",
-  },
-  remote: {
-    eyebrow: "Anywhere Access",
-    title: "Remote Orbit",
-    subtitle:
-      "Automatic NAT traversal, encrypted cloud relay, account sessions, and remote client reachability.",
-    mode: "Relay",
-  },
-  advanced: {
-    eyebrow: "Expert Systems",
-    title: "Control Lab",
-    subtitle:
-      "Deep diagnostics, repair controls, platform tuning, and advanced operational tooling.",
-    mode: "Tune",
-  },
-  cloud: {
-    eyebrow: "Storage Fabric",
-    title: "Cloud Mesh",
-    subtitle:
-      "Unify NAS devices, cloud providers, sync paths, and distributed media storage.",
-    mode: "Mesh",
-  },
-  plugins: {
-    eyebrow: "Capability Layer",
-    title: "Extension Forge",
-    subtitle:
-      "Manage metadata engines, compatibility bridges, playback tools, and permanent media extensions.",
-    mode: "Extend",
-  },
-  ai: {
-    eyebrow: "Autonomous Media Intelligence",
-    title: "AI Autopilot",
-    subtitle:
-      "Observe and guide automated scanning, identification, artwork retrieval, repair, and library optimization.",
-    mode: "Neural",
-  },
-  "hf-models": {
-    eyebrow: "Public Model Intelligence",
-    title: "Hugging Face Models",
-    subtitle: "Search and select free, public, ungated reasoning models for CinaVault AI.",
-    mode: "Models",
-  },
-  settings: {
-    eyebrow: "Experience Design",
-    title: "Personalize CinaVault",
-    subtitle:
-      "Shape appearance, behavior, automation policy, and persistent application preferences.",
-    mode: "Config",
-  },
+  home: { eyebrow: "Your library", title: "Home", subtitle: "Continue watching, discover something new, and browse everything in one place.", mode: "Watch" },
+  sources: { eyebrow: "Library", title: "Media Sources", subtitle: "Connect folders, drives, cloud storage, and network libraries.", mode: "Add media" },
+  downloads: { eyebrow: "Downloads", title: "Downloads", subtitle: "See what is downloading and what has been added to your library.", mode: "Queue" },
+  livetv: { eyebrow: "Television", title: "Live TV", subtitle: "Browse channels, the guide, and live streams.", mode: "Watch live" },
+  casting: { eyebrow: "Play elsewhere", title: "Casting", subtitle: "Find TVs and speakers on your network and play your library on them.", mode: "Cast" },
+  server: { eyebrow: "Media server", title: "Server", subtitle: "Start, stop, and check the server that shares your library.", mode: "Server" },
+  security: { eyebrow: "Privacy and safety", title: "Security", subtitle: "Manage sign-in, encryption, VPN protection, and privacy.", mode: "Security" },
+  remote: { eyebrow: "Watch anywhere", title: "Remote Access", subtitle: "Set up secure access to your library away from home.", mode: "Remote" },
+  advanced: { eyebrow: "Expert tools", title: "Advanced", subtitle: "Diagnostics, repair controls, and detailed settings for experienced users.", mode: "Advanced" },
+  cloud: { eyebrow: "Storage", title: "Cloud & NAS", subtitle: "Connect cloud storage and network drives in one place.", mode: "Storage" },
+  plugins: { eyebrow: "Add-ons", title: "Extensions", subtitle: "Manage extra sources, tools, and connections.", mode: "Extensions" },
+  ai: { eyebrow: "On this PC", title: "AI", subtitle: "Automatic identification, posters, and library checks, done locally on this computer.", mode: "AI" },
+  "hf-models": { eyebrow: "Advanced AI", title: "AI Models", subtitle: "Choose the model CinaVault uses for its AI features.", mode: "Models" },
+  settings: { eyebrow: "Preferences", title: "Settings", subtitle: "Change appearance, playback, automation, and app preferences.", mode: "Settings" },
 };
+
+
+const TAB_MOTION_FLAT = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+const FLAT_TABS: TabId[] = ["sources", "downloads", "casting", "server", "security", "remote", "advanced", "cloud", "plugins", "ai", "hf-models", "settings"];
 
 // Tab transitions animate only transform and opacity so they stay on the
 // compositor; animating filter: blur() repainted the whole workspace each frame.
@@ -207,40 +125,6 @@ const TAB_MOTION = {
     rotateX: -1.5,
   },
 };
-
-function findScrollableAncestor(
-  target: Element,
-  root: HTMLElement,
-): HTMLElement {
-  let node: HTMLElement | null =
-    target instanceof HTMLElement ? target : target.parentElement;
-
-  while (node && node !== root) {
-    const style = window.getComputedStyle(node);
-    if (
-      /(auto|scroll)/.test(style.overflowY) &&
-      node.scrollHeight > node.clientHeight
-    ) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-
-  return root;
-}
-
-function canScrollInDirection(
-  element: HTMLElement,
-  deltaPixels: number,
-): boolean {
-  if (deltaPixels > 0) {
-    return element.scrollTop + element.clientHeight < element.scrollHeight - 1;
-  }
-  if (deltaPixels < 0) {
-    return element.scrollTop > 0;
-  }
-  return false;
-}
 
 function readLocalPersistedState(): Record<string, string> {
   try {
@@ -313,7 +197,6 @@ export default function App(): JSX.Element {
 
   const isSaving = useRef(false);
   const hasRestoredSettings = useRef(false);
-  const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const activeTitle = TAB_TITLES[activeTab];
   const featureCount = useMemo(() => getEnabledCinaVaultFeatures().length, []);
   const serverName = useMemo(() => getPreferredMediaServer().primary, []);
@@ -325,7 +208,6 @@ export default function App(): JSX.Element {
     () => initializePermanentMediaPluginsAtStartup().ready,
     [],
   );
-  const aiAutopilotEnabled = settings.ai_media_autopilot_enabled !== "false";
   const [vaultGate, setVaultGate] = useState<VaultStatus | null>(null);
 
   useEffect(() => {
@@ -398,17 +280,16 @@ export default function App(): JSX.Element {
             .filter((tool) => !tool.installed)
             .map((tool) => tool.id)
             .join(", ");
+          console.warn("Media tools need attention:", missing || "unknown tools");
           addStatusMessage(
-            `Automatic media-tool setup needs attention: ${missing || "unknown tools"}`,
+            "Some library tools need attention. Open Advanced to run a repair.",
           );
         } else {
-          addStatusMessage(
-            "FFmpeg, FFprobe, yt-dlp, MediaInfo, and MKVToolNix loaded",
-          );
+          addStatusMessage("Your library tools are ready");
         }
 
         const appWindow = getCurrentWindow();
-        await appWindow.setTitle("CinaVault Premium · Build 170");
+        await appWindow.setTitle(WINDOW_TITLE);
       } catch (error) {
         console.error("Initialization error:", error);
         addStatusMessage("Failed to initialize application");
@@ -447,7 +328,6 @@ export default function App(): JSX.Element {
     const cancelIdle = scheduleWhenIdle(() => {
       void (async () => {
         if (cancelled) return;
-        addStatusMessage("AI vision is checking posters in the background…");
         const result = await startPosterAutopilot();
         if (cancelled) return;
         if (result && (result.verified.length > 0 || result.flagged.length > 0)) {
@@ -459,7 +339,6 @@ export default function App(): JSX.Element {
         // without letting the UI thread breathe.
         await yieldToUI();
         if (cancelled) return;
-        addStatusMessage("AI vision is tagging posters that have no vision record yet…");
         const vision = await startVisionPass();
         if (cancelled) return;
         const summary = vision && summarizeVisionPass(vision);
@@ -467,7 +346,6 @@ export default function App(): JSX.Element {
         // Yield again before the third pass so the UI breathes.
         await yieldToUI();
         if (cancelled) return;
-        addStatusMessage("Vision ID is verifying posters against their titles in the background…");
         const verification = await startMetadataVerificationAutopilot();
         if (cancelled) return;
         if (verification?.errorCode) {
@@ -492,6 +370,31 @@ export default function App(): JSX.Element {
     applyTheme(currentTheme);
   }, [currentTheme]);
 
+  // Appearance mode: dark keeps the chosen theme; light and system-light
+  // use the light preset (emby_sdk); system-dark keeps the chosen theme.
+  useEffect(() => {
+    const mode = settings.appearance_mode || "dark";
+    if (mode === "dark") {
+      applyTheme(currentTheme);
+      return;
+    }
+    if (mode === "light") {
+      applyTheme("emby_sdk");
+      return;
+    }
+    const query = window.matchMedia("(prefers-color-scheme: light)");
+    const applySystem = () => applyTheme(query.matches ? "emby_sdk" : currentTheme);
+    applySystem();
+    query.addEventListener("change", applySystem);
+    return () => query.removeEventListener("change", applySystem);
+  }, [settings.appearance_mode, currentTheme]);
+
+  // Text size: a root font-size scale (100 / 112 / 125 percent).
+  useEffect(() => {
+    const scale = Number(settings.text_scale || "100");
+    document.documentElement.style.fontSize = `${Number.isFinite(scale) ? scale : 100}%`;
+  }, [settings.text_scale]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => void saveState(), 1000);
     return () => window.clearTimeout(timer);
@@ -507,34 +410,6 @@ export default function App(): JSX.Element {
     libraryView,
     saveState,
   ]);
-
-  const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof Element)) return;
-    const root = mainScrollRef.current;
-    if (!root) return;
-    const scrollable = findScrollableAncestor(event.target, root);
-    const deltaPixels = getWheelDeltaPixels(
-      event.deltaY,
-      event.deltaMode,
-      root.clientHeight,
-    );
-
-    if (!canScrollInDirection(scrollable, deltaPixels)) {
-      const parentScroll = findScrollableAncestor(
-        scrollable.parentElement || root,
-        root,
-      );
-      if (canScrollInDirection(parentScroll, deltaPixels)) {
-        parentScroll.scrollTop = getWheelScrolledTop(
-          parentScroll.scrollTop,
-          deltaPixels,
-          parentScroll.scrollHeight,
-          parentScroll.clientHeight,
-        );
-        event.preventDefault();
-      }
-    }
-  }, []);
 
   const shell = useShellPreferences(settings, featureSettings);
   useTvMode();
@@ -556,7 +431,7 @@ export default function App(): JSX.Element {
 
   return (
     <MotionConfig reducedMotion={shell.reduceMotion ? "always" : "user"}>
-    <div className="app-shell cv-app min-h-screen overflow-hidden bg-[#02040a] text-cv-text">
+    <div className="app-shell cv-app min-h-screen overflow-hidden text-cv-text" style={{ background: "color-mix(in srgb, var(--cv-bg) 92%, transparent)" }}>
       <ExperienceBackdrop />
 
       <motion.div
@@ -587,79 +462,27 @@ export default function App(): JSX.Element {
         <main className="cv-command-deck">
           <Header />
 
-          <section className="cv-context-stage">
-            <div className="relative z-10 grid min-h-[172px] grid-cols-1 items-end gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-6">
-              <motion.div
-                key={`${activeTab}-title`}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <div className="cv-stage-kicker">
-                  <Sparkles size={12} /> {activeTitle.eyebrow} / {activeTitle.mode}
-                </div>
-                <h1 className="cv-stage-title">{activeTitle.title}</h1>
-                <p className="cv-stage-subtitle">{activeTitle.subtitle}</p>
-              </motion.div>
-
-              <div className="cv-stage-telemetry">
-                <motion.button
-                  type="button"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new Event("cinavault:ai-autopilot-run"),
-                    )
-                  }
-                  whileHover={{ y: -3, scale: 1.015 }}
-                  whileTap={{ scale: 0.985 }}
-                  className="cv-telemetry-card text-left"
-                  title="Run AI Media Autopilot now"
-                >
-                  <BrainCircuit size={15} className="mb-2 text-fuchsia-300" />
-                  <div className="cv-telemetry-value">
-                    {aiAutopilotEnabled ? "Autonomous" : "Manual"}
-                  </div>
-                  <div className="cv-telemetry-label">AI media handling</div>
-                </motion.button>
-
-                <motion.div
-                  whileHover={{ y: -3 }}
-                  className="cv-telemetry-card"
-                >
-                  <Layers3 size={15} className="mb-2 text-cyan-200" />
-                  <div className="cv-telemetry-value">{mediaItems.length}</div>
-                  <div className="cv-telemetry-label">Loaded media cards</div>
-                </motion.div>
-
-                <motion.div
-                  whileHover={{ y: -3 }}
-                  className="cv-telemetry-card"
-                >
-                  <RadioTower size={15} className="mb-2 text-emerald-300" />
-                  <div className="cv-telemetry-value">
-                    <StatusBeacon
-                      status={startupPluginsReady ? "online" : "syncing"}
-                      label={startupPluginsReady ? "Live" : "Syncing"}
-                    />
-                  </div>
-                  <div className="cv-telemetry-label">Service fabric</div>
-                </motion.div>
-              </div>
-            </div>
+          <section className="cv-page-heading" aria-label={`${activeTitle.title} heading`}>
+            <motion.div
+              key={`${activeTab}-title`}
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <div className="cv-page-eyebrow">{activeTitle.eyebrow}</div>
+              <h1 className="cv-page-title">{activeTitle.title}</h1>
+              <p className="cv-page-subtitle">{activeTitle.subtitle}</p>
+            </motion.div>
           </section>
 
-          <div
-            ref={mainScrollRef}
-            className="cv-workspace-scroll"
-            onWheel={handleWheel}
-          >
+          <div className="cv-workspace-scroll">
             <AnimatePresence mode="wait">
               <motion.section
                 key={activeTab}
-                initial={TAB_MOTION.initial}
-                animate={TAB_MOTION.animate}
-                exit={TAB_MOTION.exit}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                initial={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).initial}
+                animate={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).animate}
+                exit={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).exit}
+                transition={{ duration: FLAT_TABS.includes(activeTab) ? 0.18 : 0.4, ease: [0.16, 1, 0.3, 1] }}
                 className="cv-workspace-panel"
                 style={{ transformPerspective: 1200 }}
               >

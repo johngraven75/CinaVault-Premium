@@ -308,6 +308,11 @@
   color: var(--holo-cyan);
 }
 
+.holo-badge.is-flagged {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fbbf24;
+}
+
 .holo-badge.is-favorite {
   border-color: rgba(255, 181, 71, 0.6);
   color: var(--holo-amber);
