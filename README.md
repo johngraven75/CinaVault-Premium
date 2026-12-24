@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <b>v2.1.7 · Build 218</b> · Tauri 2 · Rust · React 19 · SQLite
+  <b>v2.1.7 · Build 219</b> · Tauri 2 · Rust · React 19 · SQLite
 </p>
 
 <p align="center">
@@ -29,27 +29,32 @@
 ## Latest release
 
 The latest published installer set is the GitHub prerelease
-[`v2.1.7-beta-6`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-6)
-(Build 218): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
+[`v2.1.7-beta-7`](https://github.com/johngraven75/CinaVault-Premium/releases/tag/v2.1.7-beta-7)
+(Build 219): the NSIS installer, the MSI installer, and `SHA256SUMS.txt`.
 Those installers are currently **unsigned** — Windows SmartScreen will warn on
 first run — because the Azure Artifact Signing secrets are not configured
 (see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)).
 
-Beta 6 fixes the vault unlock freeze: Beta 5 sealed the database and all
-artwork on exit, but its unlock then decrypted everything inline on the
-window's own thread, so a populated library sat at "Not Responding" after
-password entry. Unlock and the other vault operations now run on a background
-thread with live progress, artwork restores afterwards in the background (and
-on first display), and provider setup moved out of the unlock path. Beta 6
-also clears the Rust compiler warnings and includes everything in Beta 5: the
-AI fail-fast fixes and uncensored default model, the setup-retention and
-local-first AI work, the market-curve AI features, and the cinematic skin.
+Beta 7 is the redesign release. The whole interface was rebuilt around how
+people actually use a media server: plain-language navigation and a slim
+heading, a discovery-first Home, and one cinematic design system (Obsidian
+by default, with a Windows 11 Mica backdrop). Vision ID moves to the
+marquee — a Vision ID card on Home, a dedicated section in Settings, and
+"Checked by Vision ID" badges on posters — and its metadata-verification
+pass now runs automatically on idle. The flagship layer adds a living hero,
+Premiere Mode, an idle attract loop, a verification reveal rail, and
+conversational search. Household support lands properly: a Household step
+in the setup wizard, a who's-watching gate, and TV-mode suggestions. On a
+first launch, the adult metadata providers default to ThePornDB and StashDB
+only; the rest stay one opt-in away. Beta 7 also includes everything in
+Beta 6: the vault unlock freeze fix, the Rust warning cleanup, and the
+Beta 5 AI fail-fast work.
 
 Features in open pull requests are **not** in this release. They ship only
 once their pull request is merged and a new release is published.
 
 > Version-label note: the in-code release cycle in `build-version.json` reads
-> "Beta 6" and the published GitHub release is tagged `v2.1.7-beta-6` — the
+> "Beta 7" and the published GitHub release is tagged `v2.1.7-beta-7` — the
 > labels match (earlier releases shipped with `build-version.json`
 > still reading "Beta 1").
 

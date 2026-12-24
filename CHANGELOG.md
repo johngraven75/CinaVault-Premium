@@ -18,6 +18,33 @@
   - **On-device taste profile** — recommendations from your own watch history (genre/type/decade affinities), computed and stored locally; no network calls.
   - **Config-driven model registry** — local models are registry entries (capabilities + size) in the front end and the Rust provider; swapping the default model is configuration, not code.
 
+## v2.1.7 Beta 7 · Build 219
+
+### Added
+
+- **The redesign (Phases 1–6, PRs #229, #235–#239).** Plain-language
+  navigation (Browse / System) and a slim heading; a discovery-first Home
+  with an "All titles" browse; one design system — Obsidian default,
+  Quantum Neon reduced to a single accent, tokenized sidebar, appearance
+  mode and text scale, a visible focus ring, offline fonts, and a Windows
+  11 Mica backdrop; settings search; a Household step in the setup wizard,
+  a who's-watching gate, and TV-mode suggestions; the flagship cinematic
+  layer — Living Hero, Premiere Mode, an idle Attract Loop, a Verification
+  Reveal rail, and conversational search (a deterministic local parser).
+- **Vision ID on the marquee.** A Vision ID card on Home, a Vision ID
+  section in Settings, and "Checked by Vision ID" badges on media cards.
+- **Automatic vision metadata verification (PR #226).** The metadata
+  verification pass now runs automatically on idle, with a toggle and a
+  Run Vision ID Check Now button in AI Diagnostics.
+
+### Changed
+
+- **First-launch adult providers default to ThePornDB and StashDB only.**
+  The remaining adult providers (fallback chain) are no longer switched on
+  by the one-time first-launch migration; installs that already saved a
+  provider list are untouched, and the setup wizard's adult opt-in enables
+  the same two providers.
+
 ## v2.1.7 Beta 6 · Build 218
 
 ### Fixed
