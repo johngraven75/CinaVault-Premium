@@ -23,14 +23,15 @@ import {
   ADULT_SETUP_PROVIDERS,
 } from "../src/services/firstRunAdultProviders.ts";
 
-test("wizard walks welcome → metadata → vision → done and clamps at the ends", () => {
-  assert.deepEqual([...FIRST_RUN_STEPS], ["welcome", "metadata", "vision", "done"]);
+test("wizard walks welcome → metadata → vision → household → done and clamps at the ends", () => {
+  assert.deepEqual([...FIRST_RUN_STEPS], ["welcome", "metadata", "vision", "household", "done"]);
   assert.equal(nextStep("welcome"), "metadata");
   assert.equal(nextStep("metadata"), "vision");
-  assert.equal(nextStep("vision"), "done");
+  assert.equal(nextStep("vision"), "household");
+  assert.equal(nextStep("household"), "done");
   assert.equal(nextStep("done"), "done");
   assert.equal(previousStep("welcome"), "welcome");
-  assert.equal(previousStep("done"), "vision");
+  assert.equal(previousStep("done"), "household");
   assert.equal(isLastStep("done"), true);
   assert.equal(isLastStep("vision"), false);
 });

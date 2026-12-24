@@ -1045,7 +1045,7 @@ export default function RemoteAccessTab() {
           <div className="text-[10px] text-cv-subtext mb-3">
             {bandwidth.enabled
               ? `Each stream to another device is capped at ${uploadLimit} Mbps.`
-              : "Not applied. Turn on to cap each stream (same as Bandwidth Limiter in Feature Matrix)."}
+              : "Not applied. Turn on to cap each stream (same as Bandwidth Limiter in Feature switches)."}
           </div>
           <label className="section-label">
             Allowed Networks (CIDR, comma-separated)

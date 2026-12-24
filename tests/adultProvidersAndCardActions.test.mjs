@@ -15,7 +15,7 @@ test("adult gather runs the full enabled adult chain, not just ThePornDB and Sta
 
 test("the one-shot adult migration is versioned and never clobbers a user choice", async () => {
   const source = await read("src-tauri/src/metadata_ext.rs");
-  assert.match(source, /adult_metadata_all_enabled_v2/);
+  assert.match(source, /adult_metadata_default_enabled_v3/);
   assert.match(source, /ADULT_PROVIDERS_USER_ADJUSTED_MARKER/);
   // Saving a provider list records that the user adjusted it.
   assert.match(

@@ -16,6 +16,12 @@ const PGMA_PROVIDER_BASE_URL: &str = "cinavault://pgma-bridge";
 const ADULT_PROVIDER_KEYS: &[&str] = &[
     "tpdb", "stashdb", "porn_site_nuxt", "iafd", "phoenixadult", "pgma",
 ];
+/// Providers switched on by default at first launch: the adult metadata and
+/// poster providers — ThePornDB (scene, performer and studio matching with
+/// posters and backdrops) and StashDB (scene fingerprints and performer
+/// data). The remaining ADULT_PROVIDER_KEYS form a fallback chain the user
+/// can switch on in Settings; they are never enabled by default.
+const DEFAULT_ADULT_PROVIDER_KEYS: &[&str] = &["tpdb", "stashdb"];
 const ADULT_PROVIDER_ENABLED_SETTING: &str = "adult_metadata_enabled_providers";
 
 fn adult_provider_enabled_keys(database: &Database) -> Result<Vec<String>, String> {
@@ -25,7 +31,7 @@ fn adult_provider_enabled_keys(database: &Database) -> Result<Vec<String>, Strin
     match value {
         Some(value) => serde_json::from_str::<Vec<String>>(&value)
             .map_err(|error| format!("Invalid adult provider settings: {error}")),
-        None => Ok(ADULT_PROVIDER_KEYS.iter().map(|key| (*key).to_string()).collect()),
+        None => Ok(DEFAULT_ADULT_PROVIDER_KEYS.iter().map(|key| (*key).to_string()).collect()),
     }
 }
 
@@ -37,21 +43,23 @@ pub fn is_adult_provider_enabled(database: &Database, provider: &str) -> Result<
     Ok(adult_provider_enabled_keys(database)?.iter().any(|key| key == &provider))
 }
 
-// Bumped to v2 so installs that ran the first pass (Build 105/107) re-run it
-// once: the adult gather now calls every enabled provider, so all of them
-// genuinely need to be switched on for a library with no keyed providers.
-const ALL_ADULT_ENABLED_MARKER: &str = "adult_metadata_all_enabled_v2";
+// v3: at first launch only the adult metadata and poster providers
+// (DEFAULT_ADULT_PROVIDER_KEYS) are switched on by default. The earlier
+// passes (v1/v2) switched every provider on; any install that already saved
+// a provider list — including one written by those passes — keeps it
+// untouched below, so the narrower default reaches fresh installs only.
+const DEFAULT_ADULT_ENABLED_MARKER: &str = "adult_metadata_default_enabled_v3";
 /// Set once a user edits the adult provider list themselves, so the one-shot
 /// migration never overrides a provider they deliberately turned off.
 const ADULT_PROVIDERS_USER_ADJUSTED_MARKER: &str = "adult_metadata_providers_user_adjusted";
 
-/// Switches every adult metadata provider on, once per install, now that the
-/// library uses adult providers only. A user who has already chosen their
-/// own adult providers is never overridden.
-pub(crate) fn enable_all_adult_providers_once(database: &Database) -> Result<bool, String> {
+/// Switches the default adult metadata and poster providers on, once per
+/// install. A user who has already chosen their own adult providers is
+/// never overridden.
+pub(crate) fn enable_default_adult_providers_once(database: &Database) -> Result<bool, String> {
     if crate::edition::STORE_SAFE
         || database
-            .get_setting_data(ALL_ADULT_ENABLED_MARKER)
+            .get_setting_data(DEFAULT_ADULT_ENABLED_MARKER)
             .map_err(|error| error.to_string())?
             .is_some()
     {
@@ -74,16 +82,16 @@ pub(crate) fn enable_all_adult_providers_once(database: &Database) -> Result<boo
         .is_some();
     if user_adjusted || list_already_saved {
         database
-            .set_setting_data(ALL_ADULT_ENABLED_MARKER, "true")
+            .set_setting_data(DEFAULT_ADULT_ENABLED_MARKER, "true")
             .map_err(|error| error.to_string())?;
         return Ok(false);
     }
-    let all = serde_json::to_string(ADULT_PROVIDER_KEYS).map_err(|error| error.to_string())?;
+    let defaults = serde_json::to_string(DEFAULT_ADULT_PROVIDER_KEYS).map_err(|error| error.to_string())?;
     database
-        .set_setting_data(ADULT_PROVIDER_ENABLED_SETTING, &all)
+        .set_setting_data(ADULT_PROVIDER_ENABLED_SETTING, &defaults)
         .map_err(|error| error.to_string())?;
     database
-        .set_setting_data(ALL_ADULT_ENABLED_MARKER, "true")
+        .set_setting_data(DEFAULT_ADULT_ENABLED_MARKER, "true")
         .map_err(|error| error.to_string())?;
     Ok(true)
 }
@@ -788,28 +796,32 @@ mod tests {
     use super::{get_metadata_providers, normalize_provider_key, pgma_metadata_response};
 
     #[test]
-    fn every_adult_provider_is_switched_on_once() {
+    fn default_adult_providers_are_switched_on_once() {
         let db = crate::db::Database::new(":memory:").expect("test database");
-        // An install that never saved an adult-provider list (no v1 migration,
-        // no user edit): the one-shot migration writes every provider on.
-        let changed = super::enable_all_adult_providers_once(&db).expect("migration runs");
+        // An install that never saved an adult-provider list (no earlier
+        // migration, no user edit): the one-shot migration writes the
+        // first-launch defaults — the metadata and poster providers only.
+        let changed = super::enable_default_adult_providers_once(&db).expect("migration runs");
         assert_eq!(changed, !crate::edition::STORE_SAFE);
         if crate::edition::STORE_SAFE {
             return;
         }
-        for provider in super::ADULT_PROVIDER_KEYS {
+        for provider in super::DEFAULT_ADULT_PROVIDER_KEYS {
             assert!(super::is_adult_provider_enabled(&db, provider).unwrap(), "{provider}");
         }
-        let extra = super::enabled_extra_adult_provider_values(&db).expect("extra providers");
         for provider in super::EXTRA_ADULT_PROVIDER_KEYS {
-            assert!(extra.contains_key(*provider), "{provider} is seeded and enabled");
+            assert!(
+                !super::is_adult_provider_enabled(&db, provider).unwrap(),
+                "{provider} stays off by default"
+            );
         }
+        assert!(super::enabled_extra_adult_provider_values(&db).expect("extra providers").is_empty());
 
         // A later choice in settings is kept: the reset happens only once.
-        db.set_setting_data(super::ADULT_PROVIDER_ENABLED_SETTING, r#"["tpdb","stashdb"]"#)
+        db.set_setting_data(super::ADULT_PROVIDER_ENABLED_SETTING, r#"["tpdb"]"#)
             .expect("user narrows list");
-        assert!(!super::enable_all_adult_providers_once(&db).unwrap());
-        assert!(!super::is_adult_provider_enabled(&db, "iafd").unwrap());
+        assert!(!super::enable_default_adult_providers_once(&db).unwrap());
+        assert!(!super::is_adult_provider_enabled(&db, "stashdb").unwrap());
         assert!(super::enabled_extra_adult_provider_values(&db).unwrap().is_empty());
     }
 
@@ -820,12 +832,12 @@ mod tests {
         }
         let db = crate::db::Database::new(":memory:").expect("test database");
         // A Build 105/107 install narrowed the list to ThePornDB before the
-        // user-adjusted marker existed, so only the list is present. The v2
+        // user-adjusted marker existed, so only the list is present. The one-shot
         // migration must treat that saved list as the user's choice and leave
         // it alone, never re-enabling the providers they turned off.
         db.set_setting_data(super::ADULT_PROVIDER_ENABLED_SETTING, r#"["tpdb"]"#)
             .expect("seed pre-marker narrowed list");
-        let changed = super::enable_all_adult_providers_once(&db).expect("migration runs");
+        let changed = super::enable_default_adult_providers_once(&db).expect("migration runs");
         assert!(!changed, "a pre-existing saved list is left untouched");
         assert!(super::is_adult_provider_enabled(&db, "tpdb").unwrap());
         for provider in super::EXTRA_ADULT_PROVIDER_KEYS {
@@ -835,21 +847,28 @@ mod tests {
             );
         }
         // And it never runs again.
-        assert!(!super::enable_all_adult_providers_once(&db).unwrap());
+        assert!(!super::enable_default_adult_providers_once(&db).unwrap());
     }
 
     #[test]
-    fn fresh_install_enables_every_adult_provider_by_default() {
+    fn fresh_install_enables_only_the_default_adult_providers() {
         if crate::edition::STORE_SAFE {
             return;
         }
         let db = crate::db::Database::new(":memory:").expect("test database");
         // No adult-provider setting has been written yet, so the default must
-        // already treat every adult provider as enabled.
-        for provider in super::ADULT_PROVIDER_KEYS {
+        // already treat the metadata and poster providers as enabled — and
+        // the fallback-chain providers as off.
+        for provider in super::DEFAULT_ADULT_PROVIDER_KEYS {
             assert!(
                 super::is_adult_provider_enabled(&db, provider).unwrap(),
                 "{provider} is enabled by default"
+            );
+        }
+        for provider in super::EXTRA_ADULT_PROVIDER_KEYS {
+            assert!(
+                !super::is_adult_provider_enabled(&db, provider).unwrap(),
+                "{provider} is off by default"
             );
         }
     }
@@ -870,16 +889,16 @@ mod tests {
         db.set_setting_data(super::ADULT_PROVIDERS_USER_ADJUSTED_MARKER, "true")
             .expect("mark user-adjusted");
 
-        // The v2 migration has not run on this install, but it must not touch a
+        // The one-shot migration has not run on this install, but it must not touch a
         // user-set choice: IAFD stays off.
-        let changed = super::enable_all_adult_providers_once(&db).expect("migration runs");
+        let changed = super::enable_default_adult_providers_once(&db).expect("migration runs");
         assert!(!changed, "a user-adjusted list is left untouched");
         assert!(
             !super::is_adult_provider_enabled(&db, "iafd").unwrap(),
             "iafd stays off"
         );
         // And it never runs again.
-        assert!(!super::enable_all_adult_providers_once(&db).unwrap());
+        assert!(!super::enable_default_adult_providers_once(&db).unwrap());
     }
 
     #[test]

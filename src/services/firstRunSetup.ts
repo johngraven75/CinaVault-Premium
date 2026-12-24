@@ -7,7 +7,7 @@
 
 export const FIRST_RUN_SETTING_KEY = "first_run_setup_complete";
 
-export const FIRST_RUN_STEPS = ["welcome", "metadata", "vision", "done"] as const;
+export const FIRST_RUN_STEPS = ["welcome", "metadata", "vision", "household", "done"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
 
 export interface SetupProvider {

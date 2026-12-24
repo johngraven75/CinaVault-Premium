@@ -475,7 +475,7 @@ export default function SettingsTab() {
               />
               <ToggleRow
                 label="Poster Sync"
-                desc="Share artwork through a folder such as OneDrive (choose it in Advanced > Feature Matrix)"
+                desc="Share artwork through a folder such as OneDrive (choose it in Advanced > Feature switches)"
                 checked={isFeature("poster_sync")}
                 onChange={() => void toggleFeatureSwitch("poster_sync")}
               />
