@@ -38,7 +38,6 @@ import {
   ChevronDown,
   CheckCircle,
   Clock,
-  Database,
   Film,
   Grid3X3,
   Heart,
@@ -72,7 +71,8 @@ import MoreLikeThis from "../discovery/MoreLikeThis";
 import PosterPreview from "../discovery/PosterPreview";
 import WatchlistButton from "../discovery/WatchlistButton";
 
-type Shelf = "recent" | "verified" | "unverified" | "favorites";
+type Shelf = "recent" | "favorites";
+type StatusFilter = "all" | "verified" | "unverified";
 
 interface ShelfOption {
   id: Shelf;
@@ -99,9 +99,7 @@ interface ChapterThumb {
 
 const SHELF_OPTIONS: ShelfOption[] = [
   { id: "recent", label: "Recently Added", icon: Clock },
-  { id: "verified", label: "Verified Signal", icon: CheckCircle },
-  { id: "unverified", label: "Needs Metadata", icon: Sparkles },
-  { id: "favorites", label: "My Vault", icon: Heart },
+  { id: "favorites", label: "Favorites", icon: Heart },
 ];
 
 function resolveMediaImageSrc(path?: string | null): string | undefined {
@@ -234,6 +232,7 @@ export default function HomeTab(): JSX.Element {
 
   const unifiedLibraryOn = useAppStore((state) => state.settings.unified_library !== "false");
   const [activeShelf, setActiveShelf] = useState<Shelf>("recent");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -332,10 +331,10 @@ export default function HomeTab(): JSX.Element {
       const countLabel = exactCount === null ? null : exactCount.toLocaleString();
       addStatusMessage(
         unified
-          ? `Unified vault: ${items.length.toLocaleString()} titles${countLabel ? ` from ${countLabel} files` : ""} across every library`
+          ? `Library ready: ${items.length.toLocaleString()} titles${countLabel ? ` from ${countLabel} files` : ""}`
           : hasMore
-            ? `HUD opened ${items.length} records; authoritative inventory is ${countLabel ?? "unavailable"} and the full library is compiling`
-            : `HUD loaded all ${countLabel ?? items.length.toLocaleString()} vault records`,
+            ? `Loaded the first ${items.length} titles; the rest of your library is loading`
+            : `Library ready: ${countLabel ?? items.length.toLocaleString()} titles`,
       );
     } catch (error) {
       if (generation !== libraryLoadGenerationRef.current) return;
@@ -347,7 +346,7 @@ export default function HomeTab(): JSX.Element {
       setAuthoritativeCount(null);
       const message = error instanceof Error ? error.message : String(error);
       setLibraryLoadError(message);
-      addStatusMessage(`Library bridge unavailable: ${message}`);
+      addStatusMessage(`Library unavailable: ${message}`);
     } finally {
       if (generation === libraryLoadGenerationRef.current) setLoading(false);
     }
@@ -445,12 +444,12 @@ export default function HomeTab(): JSX.Element {
     if (typeFilter !== "all") {
       items = items.filter((item) => item.media_type === typeFilter);
     }
-    if (activeShelf === "verified") items = items.filter((item) => item.verified);
-    else if (activeShelf === "unverified") items = items.filter((item) => !item.verified);
-    else if (activeShelf === "favorites") items = items.filter((item) => item.favorite);
-    else items = sortRecent(items);
+    if (statusFilter === "verified") items = items.filter((item) => item.verified);
+    else if (statusFilter === "unverified") items = items.filter((item) => !item.verified);
+    if (activeShelf === "favorites") items = items.filter((item) => item.favorite);
+    items = sortRecent(items);
     return filterItemsByTitleInitial(items, titleInitialFilter);
-  }, [activeShelf, displayableMediaItems, searchQuery, titleInitialFilter, typeFilter]);
+  }, [activeShelf, displayableMediaItems, searchQuery, statusFilter, titleInitialFilter, typeFilter]);
 
   // The remembered focus item is a snapshot object: a metadata refresh
   // replaces the library's copy, and a delete removes it outright, so
@@ -504,16 +503,16 @@ export default function HomeTab(): JSX.Element {
 
   const handlePlay = async (item: MediaItem) => {
     if (!canPlayMediaItem(item)) {
-      addStatusMessage(`Quick Play skipped: ${item.title} is not playable`);
+      addStatusMessage(`${item.title} is not playable`);
       return;
     }
     try {
       const queue = filteredItems.filter(canPlayMediaItem);
       const index = queue.findIndex((entry) => entry.file_path === item.file_path);
       await playMedia(index >= 0 ? queue : [item], Math.max(0, index), { source: "library" });
-      addStatusMessage(`Quick Play engaged: ${item.title}`);
+      addStatusMessage(`Playing ${item.title}`);
     } catch (error) {
-      addStatusMessage(`Quick Play failed: ${String(error)}`);
+      addStatusMessage(`Playback failed: ${String(error)}`);
     }
   };
 
@@ -524,10 +523,10 @@ export default function HomeTab(): JSX.Element {
     if (!item.id) return;
     try {
       await invoke("verify_media_item", { id: item.id });
-      addStatusMessage(`Verification pulse complete: ${item.title}`);
+      addStatusMessage(`Marked as checked: ${item.title}`);
       await loadMedia();
     } catch (error) {
-      addStatusMessage(`Verification pulse failed: ${String(error)}`);
+      addStatusMessage(`Could not mark ${item.title} as checked: ${String(error)}`);
     }
   };
 
@@ -652,7 +651,7 @@ export default function HomeTab(): JSX.Element {
         <div className="relative z-10 grid min-h-[310px] gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col justify-end">
             <div className="cyber-eyebrow mb-2 flex items-center gap-2">
-              <Zap size={14} /> {heroItem ? "Recently Added / Holographic Carousel" : libraryLoadError ? "Library Bridge Offline" : "Vault Empty / Awaiting Scan"}
+              <Zap size={14} /> {heroItem ? "Featured" : libraryLoadError ? "Library unavailable" : "Your library"}
             </div>
             {heroItem ? (
               <>
@@ -667,16 +666,16 @@ export default function HomeTab(): JSX.Element {
               </>
             ) : (
               <>
-                <h2 className="cyber-title max-w-4xl text-4xl font-black tracking-tight lg:text-6xl">{libraryLoadError ? "Library Unavailable" : "No Media Found"}</h2>
-                <p className="mt-4 max-w-3xl text-sm leading-7 text-cv-subtext">{libraryLoadError ? "The backend media bridge did not respond. No demo media is injected." : "Add media sources and scan to populate the holographic vault."}</p>
+                <h2 className="cyber-title max-w-4xl text-4xl font-black tracking-tight lg:text-6xl">{libraryLoadError ? "Library Unavailable" : "No Titles Yet"}</h2>
+                <p className="mt-4 max-w-3xl text-sm leading-7 text-cv-subtext">{libraryLoadError ? "CinaVault could not load your library. Your files have not been changed." : "Add a media source and scan to build your library."}</p>
               </>
             )}
             <div className="mt-5 flex flex-wrap gap-2">
               {heroItem ? (
                 <>
-                  <button type="button" onClick={() => void handlePlay(heroItem)} className="cyber-button"><Play size={15} /> Quick Play</button>
+                  <button type="button" onClick={() => void handlePlay(heroItem)} className="cyber-button"><Play size={15} /> Play</button>
                   <button type="button" onClick={() => setSelectedMedia(heroItem)} className="cyber-button"><Sparkles size={15} /> Details</button>
-                  <button type="button" onClick={() => void handleCheckMetadata(heroItem)} className="cyber-button is-amber"><Search size={15} /> Check Metadata</button>
+                  <button type="button" onClick={() => void handleCheckMetadata(heroItem)} className="cyber-button is-amber"><Search size={15} /> Check metadata</button>
                 </>
               ) : (
                 <button type="button" onClick={() => void loadMedia()} className="cyber-button"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh Library</button>
@@ -684,26 +683,24 @@ export default function HomeTab(): JSX.Element {
             </div>
           </div>
           <div className="cyber-terminal-panel hidden bg-black/35 p-4 lg:block">
-            <div className="cyber-eyebrow mb-3 flex items-center justify-between gap-2"><span className="flex items-center gap-2"><Activity size={13} /> User Terminal Quick-Stats</span><StatusBeacon status={libraryLoadError ? "offline" : loading || autoLoadingLibrary ? "syncing" : "online"} /></div>
-            <TerminalLine label="Watchtime" value={`${watchtimeHours}h`} />
-            <TerminalLine label="Vault Inventory" value={inventoryLabel} />
-            <TerminalLine label={unifiedView ? "Unified Titles" : "Loaded Records"} value={displayableMediaItems.length.toLocaleString()} />
-            <TerminalLine label="Visible Records" value={filteredItems.length.toLocaleString()} />
-            <TerminalLine label="Verified Signal" value={`${verifiedCount} locked`} />
-            <TerminalLine label="Count Policy" value={authoritativeCount === null ? "Unavailable" : "Uncapped DB total"} />
+            <div className="cyber-eyebrow mb-3 flex items-center justify-between gap-2"><span className="flex items-center gap-2"><Activity size={13} /> At a glance</span><StatusBeacon status={libraryLoadError ? "offline" : loading || autoLoadingLibrary ? "syncing" : "online"} /></div>
+            <TerminalLine label="Watch time" value={`${watchtimeHours}h`} />
+            <TerminalLine label="Titles in library" value={inventoryLabel} />
+            <TerminalLine label="Loaded" value={displayableMediaItems.length.toLocaleString()} />
+            <TerminalLine label="Showing" value={filteredItems.length.toLocaleString()} />
+            <TerminalLine label="Checked" value={verifiedCount.toLocaleString()} />
+            <TerminalLine label="Total count" value={authoritativeCount === null ? "Unavailable" : authoritativeCount.toLocaleString()} />
           </div>
         </div>
       </section>
 
-      <section className="grid gap-3 md:grid-cols-3">
-        <StatCard icon={Clock} label="Watchtime" value={`${watchtimeHours}h`} detail="Loaded library runtime index" />
-        <StatCard icon={Database} label="Vault Inventory" value={inventoryLabel} detail={authoritativeCount === null ? "Authoritative database count unavailable" : "Exact uncapped indexed-media count"} />
-        <StatCard icon={Activity} label="System Status" value={libraryLoadError ? "Offline" : autoLoadingLibrary ? "Compiling" : "Nominal"} detail={`${verifiedCount} visible verified / ${movieCount} visible movies`} />
-      </section>
-
       <DiscoveryShelves skin="holo" onSelect={setSelectedMedia} onFocusItem={setFocusedItem} />
 
-      <section className="cyber-control-core">
+      <section className="cyber-control-core" aria-label="Browse all titles">
+        <div className="relative z-10 mb-4">
+          <h2 className="text-xl font-black text-cv-text">All titles</h2>
+          <p className="mt-1 text-sm text-cv-subtext">Browse everything in your library. Check status is a filter here, not a separate shelf.</p>
+        </div>
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             {SHELF_OPTIONS.map((shelf) => {
@@ -716,8 +713,13 @@ export default function HomeTab(): JSX.Element {
             })}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)} className="cyber-select" aria-label="Filter by check status">
+              <option value="all">Any status</option>
+              <option value="verified">Checked</option>
+              <option value="unverified">Needs a check</option>
+            </select>
             <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="cyber-select">
-              <option value="all">All Types</option>
+              <option value="all">All types</option>
               <option value="movie">Movies</option>
               <option value="episode">Episodes</option>
               <option value="video">Videos</option>
@@ -747,8 +749,8 @@ export default function HomeTab(): JSX.Element {
           ) : filteredItems.length === 0 ? (
             <div className="cyber-panel rounded-[18px] p-12 text-center">
               <Film size={48} className="mx-auto mb-4 text-cv-subtext/40" />
-              <h3 className="text-lg font-black uppercase tracking-[0.12em] text-cv-text">{libraryLoadError ? "Library Bridge Offline" : "No Media Found"}</h3>
-              <p className="mt-2 text-sm text-cv-subtext">{libraryLoadError ? "No demo records are loaded when the backend is unavailable." : "Add media sources and scan to populate the holographic vault."}</p>
+              <h3 className="text-lg font-black text-cv-text">{libraryLoadError ? "Library Unavailable" : "No Titles Found"}</h3>
+              <p className="mt-2 text-sm text-cv-subtext">{libraryLoadError ? "CinaVault could not load your library. Your files have not been changed." : "Try a different search or filter, or add a media source and scan."}</p>
             </div>
           ) : libraryView === "card" ? (
             <div className="holo-grid">
@@ -787,7 +789,7 @@ export default function HomeTab(): JSX.Element {
           <motion.aside key={selectedMedia.id || selectedMedia.title} initial={{ opacity: 0, x: 36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 36, scale: 0.97 }} transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }} className="cyber-terminal-panel holo-glass-panel p-4">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div><div className="cyber-eyebrow flex items-center gap-2"><Sparkles size={13} /> Details</div><h3 className="mt-1 text-xl font-black leading-tight text-cv-text">{selectedMedia.title}</h3></div>
-              <button type="button" onClick={() => setSelectedMedia(null)} className="cyber-button h-10 w-10 px-0" title="Close terminal panel"><X size={15} /></button>
+              <button type="button" onClick={() => setSelectedMedia(null)} className="cyber-button h-10 w-10 px-0" title="Close details"><X size={15} /></button>
             </div>
             <MediaPosterImage path={selectedMedia.poster_path || selectedMedia.backdrop_path} alt={selectedMedia.title} className="mb-4 max-h-72 w-full rounded border border-cyan-300/25 object-cover opacity-90" fallbackClassName="mb-4 flex h-56 w-full items-center justify-center rounded border border-cyan-300/25 bg-black/40" fallbackSize={46} />
             <div className="space-y-1">
@@ -795,15 +797,15 @@ export default function HomeTab(): JSX.Element {
               <TerminalLine label="Year" value={selectedMedia.year ? `${selectedMedia.year}` : "N/A"} />
               <TerminalLine label="Genre" value={selectedMedia.genre || "Unclassified"} />
               <TerminalLine label="Runtime" value={formatRuntime(selectedMedia.duration)} />
-              <TerminalLine label="Verified" value={selectedMedia.verified ? "Locked" : "Pending"} />
-              <TerminalLine label="Favorite" value={selectedMedia.favorite ? "Vaulted" : "Not Set"} />
+              <TerminalLine label="Checked" value={selectedMedia.verified ? "Yes" : "Not yet"} />
+              <TerminalLine label="Favorite" value={selectedMedia.favorite ? "Yes" : "No"} />
             </div>
             {selectedMedia.overview && <p className="mt-4 rounded border border-cyan-300/10 bg-black/30 p-3 text-xs leading-6 text-cv-subtext">{selectedMedia.overview}</p>}
             <CopiesList item={selectedMedia} onPlayCopy={(copy) => handlePlayCopy(selectedMedia, copy)} />
             {!IS_STORE_SAFE && selectedMedia.media_type === "adult" && <AdultChapterArtwork filePath={selectedMedia.file_path} />}
             <div className="mt-4 grid gap-2">
-              <button type="button" onClick={() => void handlePlay(selectedMedia)} className="cyber-button"><Play size={14} /> Quick Play</button>
-              <button type="button" onClick={() => void handleVerify(selectedMedia)} className="cyber-button"><CheckCircle size={14} /> Verify Signal</button>
+              <button type="button" onClick={() => void handlePlay(selectedMedia)} className="cyber-button"><Play size={14} /> Play</button>
+              <button type="button" onClick={() => void handleVerify(selectedMedia)} className="cyber-button"><CheckCircle size={14} /> Mark as verified</button>
               <button type="button" onClick={() => void handleCheckMetadata(selectedMedia)} disabled={metadataCheckId === selectedMedia.id} className="cyber-button is-amber disabled:opacity-60">{metadataCheckId === selectedMedia.id ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />} Check Metadata</button>
               <button type="button" onClick={() => handleLookup(selectedMedia)} disabled={cardActionId === selectedMedia.id || metadataCheckId === selectedMedia.id} className="cyber-button is-amber disabled:opacity-60" aria-label={`Lookup metadata for ${selectedMedia.title}`}><Sparkles size={14} /> Lookup Metadata</button>
               <button type="button" onClick={() => void handleUnmatch(selectedMedia)} disabled={cardActionId === selectedMedia.id} className="cyber-button disabled:opacity-60" aria-label={`Unmatch ${selectedMedia.title}, keeps the file`}><Unlink size={14} /> Unmatch (keep file)</button>
@@ -818,10 +820,10 @@ export default function HomeTab(): JSX.Element {
       </section>
 
       {autoLoadingLibrary && !loading && (
-        <div className="holo-loading-strip holo-glass-panel"><span className="flex items-center gap-3"><OrbitalSpinner size={22} label="Compiling full library" /> Compiling full library ({displayableMediaItems.length.toLocaleString()} loaded / {inventoryLabel} total)</span><HoloProgressBar label="Library compile progress" value={displayableMediaItems.length} max={unifiedView ? null : authoritativeCount} /></div>
+        <div className="holo-loading-strip holo-glass-panel"><span className="flex items-center gap-3"><OrbitalSpinner size={22} label="Loading your full library" /> Loading your full library ({displayableMediaItems.length.toLocaleString()} loaded / {inventoryLabel} total)</span><HoloProgressBar label="Library compile progress" value={displayableMediaItems.length} max={unifiedView ? null : authoritativeCount} /></div>
       )}
       {libraryHasMore && !loading && !autoLoadingLibrary && (
-        <div className="flex justify-center"><button type="button" onClick={() => void loadMoreMedia()} disabled={loadingMore} className="cyber-button">{loadingMore ? <RefreshCw size={14} className="animate-spin" /> : <ChevronDown size={14} />} {loadingMore ? "Compiling" : `Load Next ${LIBRARY_PAGE_SIZE}`}</button></div>
+        <div className="flex justify-center"><button type="button" onClick={() => void loadMoreMedia()} disabled={loadingMore} className="cyber-button">{loadingMore ? <RefreshCw size={14} className="animate-spin" /> : <ChevronDown size={14} />} {loadingMore ? "Loading" : `Load Next ${LIBRARY_PAGE_SIZE}`}</button></div>
       )}
 
       {lookupItem && (
@@ -880,12 +882,6 @@ function AdultChapterArtwork({ filePath }: { filePath: string }): JSX.Element | 
   return <section className="mt-4 border-t border-cyan-300/15 pt-3" aria-label="Chapter artwork"><div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-100">Chapter artwork</span><span className="text-[10px] text-cv-subtext">{thumbs.length} frames</span></div><div className="grid grid-cols-3 gap-2">{thumbs.slice(0, 9).map((thumb) => <figure key={thumb.path} className="overflow-hidden rounded border border-cyan-300/15 bg-black/30"><img src={resolveMediaImageSrc(thumb.path)} alt={`Chapter at ${thumb.label}`} className="aspect-video w-full object-cover" loading="lazy" /><figcaption className="px-1.5 py-1 text-[9px] text-cv-subtext">{thumb.label}</figcaption></figure>)}</div></section>;
 }
 
-function StatCard({ icon: Icon, label, value, detail }: { icon: LucideIcon; label: string; value: string; detail: string }): JSX.Element {
-  return (
-    <div className="cyber-stat"><div className="relative z-10 flex items-start justify-between gap-3"><div><div className="cyber-stat-label">{label}</div><div className="cyber-stat-value mt-2">{value}</div><div className="mt-2 text-xs text-cv-subtext">{detail}</div></div><div className="grid h-11 w-11 place-items-center border border-cyan-300/25 bg-cyan-300/10 text-cyan-200 shadow-[0_0_18px_rgba(0,245,255,0.16)]"><Icon size={18} /></div></div></div>
-  );
-}
-
 function TerminalLine({ label, value }: { label: string; value: string }): JSX.Element {
   return <div className="terminal-line"><span>{label}</span><strong>{value}</strong></div>;
 }
@@ -918,7 +914,7 @@ function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusIte
           </span>
           <span className="holo-badge-stack">
             {item.verified && <span className="holo-badge is-verified" title="Verified"><CheckCircle size={12} /></span>}
-            {item.favorite && <span className="holo-badge is-favorite" title="In My Vault"><Heart size={12} /></span>}
+            {item.favorite && <span className="holo-badge is-favorite" title="Favorite"><Heart size={12} /></span>}
           </span>
         </>
       }
