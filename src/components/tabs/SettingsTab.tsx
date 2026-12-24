@@ -27,6 +27,7 @@ import {
   Wand2,
 } from "lucide-react";
 import TabBanner from "../experience/TabBanner";
+import VisionIdCard from "../ai/VisionIdCard";
 import VaultPanel from "../VaultPanel";
 import { openFirstRunSetup } from "../setup/FirstRunSetup";
 import { BUILD_INFO } from "../../buildInfo";
@@ -52,6 +53,7 @@ export default function SettingsTab() {
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState("appearance");
   const [players, setPlayers] = useState<PlayerInfo[]>([]);
+  const setActiveTab = useAppStore((state) => state.setActiveTab);
 
   // play_media launches the stored executable path, or the system handler for
   // "system", so the picker must offer the real paths the back end detected.
@@ -142,6 +144,7 @@ export default function SettingsTab() {
     { id: "appearance", label: "Appearance", icon: Palette },
     { id: "playback", label: "Playback", icon: Film },
     { id: "library", label: "Library", icon: Layers },
+    { id: "ai", label: "AI", icon: Sparkles },
     { id: "effects", label: "Visual Effects", icon: Sparkles },
     { id: "performance", label: "Performance", icon: Zap },
     { id: "about", label: "About", icon: Info },
@@ -417,6 +420,24 @@ export default function SettingsTab() {
                 checked={isFeature("watchlist")}
                 onChange={() => void toggleFeatureSwitch("watchlist")}
               />
+            </>
+          )}
+
+          {activeSection === "ai" && (
+            <>
+              <SectionHeader
+                title="AI"
+                desc="Automatic identification, posters and checks — all on this PC"
+              />
+              <VisionIdCard />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setActiveTab("ai")} className="cv-btn cv-btn-secondary text-xs">
+                  Open AI diagnostics
+                </button>
+                <button type="button" onClick={() => setActiveTab("hf-models")} className="cv-btn cv-btn-secondary text-xs">
+                  AI models (advanced)
+                </button>
+              </div>
             </>
           )}
 

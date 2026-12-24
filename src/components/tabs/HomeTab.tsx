@@ -35,6 +35,7 @@ import {
 } from "../holo/CinematicLoaders";
 import {
   Activity,
+  AlertTriangle,
   ChevronDown,
   CheckCircle,
   Clock,
@@ -58,6 +59,8 @@ import { loadUnifiedLibrary } from "../../services/unifiedLibrary";
 import { CopiesList, CopyCountBadge } from "../library/UnifiedCopies";
 import type { MediaCopyInfo } from "../../store/appStore";
 import DiscoveryShelves from "../discovery/DiscoveryShelves";
+import VisionIdCard from "../ai/VisionIdCard";
+import { loadMetadataFlags, type MetadataFlag } from "../../services/metadataVerification";
 import DetailExtras from "../discovery/DetailExtras";
 import MediaBadges from "../experience/MediaBadges";
 import CinematicBackdrop from "../experience/CinematicBackdrop";
@@ -250,7 +253,28 @@ export default function HomeTab(): JSX.Element {
   const [unifiedView, setUnifiedView] = useState(false);
   const [focusedItem, setFocusedItem] = useState<MediaItem | null>(null);
   const [heroColor, setHeroColor] = useState<RgbColor | null>(null);
+  const [visionFlags, setVisionFlags] = useState<MetadataFlag[]>([]);
   const libraryLoadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    const loadFlags = async () => {
+      const flags = await loadMetadataFlags().catch(() => [] as MetadataFlag[]);
+      if (active) setVisionFlags(flags);
+    };
+    void loadFlags();
+    const reload = () => void loadFlags();
+    window.addEventListener("cinavault:library-refresh", reload);
+    return () => {
+      active = false;
+      window.removeEventListener("cinavault:library-refresh", reload);
+    };
+  }, []);
+
+  const visionFlaggedIds = useMemo(
+    () => new Set(visionFlags.map((flag) => flag.itemId)),
+    [visionFlags],
+  );
 
   const requestMediaPage = useCallback(
     (offset: number) =>
@@ -696,6 +720,8 @@ export default function HomeTab(): JSX.Element {
 
       <DiscoveryShelves skin="holo" onSelect={setSelectedMedia} onFocusItem={setFocusedItem} />
 
+      <VisionIdCard />
+
       <section className="cyber-control-core" aria-label="Browse all titles">
         <div className="relative z-10 mb-4">
           <h2 className="text-xl font-black text-cv-text">All titles</h2>
@@ -755,7 +781,7 @@ export default function HomeTab(): JSX.Element {
           ) : libraryView === "card" ? (
             <div className="holo-grid">
               {filteredItems.map((item, index) => (
-                <MediaCard key={`${item.id || item.title}-${index}`} item={item} index={index} selected={selectedMedia !== null && (selectedMedia.id != null ? selectedMedia.id === item.id : selectedMedia === item)} checking={metadataCheckId === item.id} busy={cardActionId === item.id} onSelect={() => setSelectedMedia(item)} onFocusItem={() => setFocusedItem(item)} onPlay={() => void handlePlay(item)} onCheckMetadata={() => void handleCheckMetadata(item)} onUnmatch={() => void handleUnmatch(item)} onDelete={() => setPendingDelete(item)} onLookup={() => handleLookup(item)} />
+                <MediaCard key={`${item.id || item.title}-${index}`} item={item} visionFlagged={item.id != null && visionFlaggedIds.has(item.id)} index={index} selected={selectedMedia !== null && (selectedMedia.id != null ? selectedMedia.id === item.id : selectedMedia === item)} checking={metadataCheckId === item.id} busy={cardActionId === item.id} onSelect={() => setSelectedMedia(item)} onFocusItem={() => setFocusedItem(item)} onPlay={() => void handlePlay(item)} onCheckMetadata={() => void handleCheckMetadata(item)} onUnmatch={() => void handleUnmatch(item)} onDelete={() => setPendingDelete(item)} onLookup={() => handleLookup(item)} />
               ))}
             </div>
           ) : (
@@ -886,7 +912,7 @@ function TerminalLine({ label, value }: { label: string; value: string }): JSX.E
   return <div className="terminal-line"><span>{label}</span><strong>{value}</strong></div>;
 }
 
-function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusItem, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: Readonly<{ item: MediaItem; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onFocusItem?: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }>): JSX.Element {
+function MediaCard({ item, visionFlagged, index, selected, checking, busy, onSelect, onFocusItem, onPlay, onCheckMetadata, onUnmatch, onDelete, onLookup }: Readonly<{ item: MediaItem; visionFlagged?: boolean; index: number; selected: boolean; checking: boolean; busy: boolean; onSelect: () => void; onFocusItem?: () => void; onPlay: () => void; onCheckMetadata: () => void; onUnmatch: () => void; onDelete: () => void; onLookup: () => void }>): JSX.Element {
   return (
     <HoloCard
       label={`${item.title}${item.year ? ` (${item.year})` : ""}`}
@@ -913,7 +939,8 @@ function MediaCard({ item, index, selected, checking, busy, onSelect, onFocusIte
             <MediaBadges item={item} />
           </span>
           <span className="holo-badge-stack">
-            {item.verified && <span className="holo-badge is-verified" title="Verified"><CheckCircle size={12} /></span>}
+            {item.verified && <span className="holo-badge is-verified" title="Checked by Vision ID"><CheckCircle size={12} /></span>}
+            {visionFlagged && <span className="holo-badge is-flagged" title="Vision ID flagged this poster for review"><AlertTriangle size={12} /></span>}
             {item.favorite && <span className="holo-badge is-favorite" title="Favorite"><Heart size={12} /></span>}
           </span>
         </>

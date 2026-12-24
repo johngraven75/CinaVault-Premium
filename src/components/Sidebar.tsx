@@ -107,14 +107,6 @@ const NAV_ITEMS: NavItem[] = [
     accent: "from-fuchsia-400/34 to-cyan-400/10",
   },
   {
-    id: "hf-models",
-    label: "AI Models",
-    icon: Sparkles,
-    zone: "System",
-    detail: "Advanced model choices",
-    accent: "from-amber-300/30 to-fuchsia-500/10",
-  },
-  {
     id: "plugins",
     label: "Extensions",
     icon: Puzzle,
