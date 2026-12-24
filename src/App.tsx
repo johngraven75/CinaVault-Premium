@@ -1,11 +1,8 @@
 // Build 140 Futuristic Application Shell compatibility retained by Build 170.
-import "./styles/poster-card-standard.css";
+import "./styles/media-card.css";
 import "./styles/cinematic-skin.css";
-import "./styles/media-row-poster-final-fix.css";
-import "./styles/media-card-hard-fix.css";
-import "./styles/media-card-final-standard.css";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FC, JSX, WheelEvent } from "react";
+import type { FC, JSX } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -37,10 +34,6 @@ import LibraryPlayer from "./components/player/LibraryPlayer";
 // The agent (WebGL head + chat) loads only when it is switched on.
 const HoloAgent = lazy(() => import("./components/agent/HoloAgent"));
 import { pluginEngine } from "./data/pluginAdapter";
-import {
-  getWheelDeltaPixels,
-  getWheelScrolledTop,
-} from "./utils/pageWheelScroll";
 import { AI_MEDIA_AGENT_ENABLED } from "./services/aiMediaAgent";
 import { startAiMediaAutopilot } from "./services/aiMediaAutopilot";
 import { requestStopPosterAutopilot, startPosterAutopilot } from "./services/aiPosterAutopilot";
@@ -101,6 +94,15 @@ const TAB_TITLES: Record<
   settings: { eyebrow: "Preferences", title: "Settings", subtitle: "Change appearance, playback, automation, and app preferences.", mode: "Settings" },
 };
 
+
+const TAB_MOTION_FLAT = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+const FLAT_TABS: TabId[] = ["sources", "downloads", "casting", "server", "security", "remote", "advanced", "cloud", "plugins", "ai", "hf-models", "settings"];
+
 // Tab transitions animate only transform and opacity so they stay on the
 // compositor; animating filter: blur() repainted the whole workspace each frame.
 const TAB_MOTION = {
@@ -123,40 +125,6 @@ const TAB_MOTION = {
     rotateX: -1.5,
   },
 };
-
-function findScrollableAncestor(
-  target: Element,
-  root: HTMLElement,
-): HTMLElement {
-  let node: HTMLElement | null =
-    target instanceof HTMLElement ? target : target.parentElement;
-
-  while (node && node !== root) {
-    const style = window.getComputedStyle(node);
-    if (
-      /(auto|scroll)/.test(style.overflowY) &&
-      node.scrollHeight > node.clientHeight
-    ) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-
-  return root;
-}
-
-function canScrollInDirection(
-  element: HTMLElement,
-  deltaPixels: number,
-): boolean {
-  if (deltaPixels > 0) {
-    return element.scrollTop + element.clientHeight < element.scrollHeight - 1;
-  }
-  if (deltaPixels < 0) {
-    return element.scrollTop > 0;
-  }
-  return false;
-}
 
 function readLocalPersistedState(): Record<string, string> {
   try {
@@ -229,7 +197,6 @@ export default function App(): JSX.Element {
 
   const isSaving = useRef(false);
   const hasRestoredSettings = useRef(false);
-  const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const activeTitle = TAB_TITLES[activeTab];
   const featureCount = useMemo(() => getEnabledCinaVaultFeatures().length, []);
   const serverName = useMemo(() => getPreferredMediaServer().primary, []);
@@ -403,6 +370,31 @@ export default function App(): JSX.Element {
     applyTheme(currentTheme);
   }, [currentTheme]);
 
+  // Appearance mode: dark keeps the chosen theme; light and system-light
+  // use the light preset (emby_sdk); system-dark keeps the chosen theme.
+  useEffect(() => {
+    const mode = settings.appearance_mode || "dark";
+    if (mode === "dark") {
+      applyTheme(currentTheme);
+      return;
+    }
+    if (mode === "light") {
+      applyTheme("emby_sdk");
+      return;
+    }
+    const query = window.matchMedia("(prefers-color-scheme: light)");
+    const applySystem = () => applyTheme(query.matches ? "emby_sdk" : currentTheme);
+    applySystem();
+    query.addEventListener("change", applySystem);
+    return () => query.removeEventListener("change", applySystem);
+  }, [settings.appearance_mode, currentTheme]);
+
+  // Text size: a root font-size scale (100 / 112 / 125 percent).
+  useEffect(() => {
+    const scale = Number(settings.text_scale || "100");
+    document.documentElement.style.fontSize = `${Number.isFinite(scale) ? scale : 100}%`;
+  }, [settings.text_scale]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => void saveState(), 1000);
     return () => window.clearTimeout(timer);
@@ -418,34 +410,6 @@ export default function App(): JSX.Element {
     libraryView,
     saveState,
   ]);
-
-  const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof Element)) return;
-    const root = mainScrollRef.current;
-    if (!root) return;
-    const scrollable = findScrollableAncestor(event.target, root);
-    const deltaPixels = getWheelDeltaPixels(
-      event.deltaY,
-      event.deltaMode,
-      root.clientHeight,
-    );
-
-    if (!canScrollInDirection(scrollable, deltaPixels)) {
-      const parentScroll = findScrollableAncestor(
-        scrollable.parentElement || root,
-        root,
-      );
-      if (canScrollInDirection(parentScroll, deltaPixels)) {
-        parentScroll.scrollTop = getWheelScrolledTop(
-          parentScroll.scrollTop,
-          deltaPixels,
-          parentScroll.scrollHeight,
-          parentScroll.clientHeight,
-        );
-        event.preventDefault();
-      }
-    }
-  }, []);
 
   const shell = useShellPreferences(settings, featureSettings);
   useTvMode();
@@ -467,7 +431,7 @@ export default function App(): JSX.Element {
 
   return (
     <MotionConfig reducedMotion={shell.reduceMotion ? "always" : "user"}>
-    <div className="app-shell cv-app min-h-screen overflow-hidden bg-[#02040a] text-cv-text">
+    <div className="app-shell cv-app min-h-screen overflow-hidden text-cv-text" style={{ background: "color-mix(in srgb, var(--cv-bg) 92%, transparent)" }}>
       <ExperienceBackdrop />
 
       <motion.div
@@ -511,18 +475,14 @@ export default function App(): JSX.Element {
             </motion.div>
           </section>
 
-          <div
-            ref={mainScrollRef}
-            className="cv-workspace-scroll"
-            onWheel={handleWheel}
-          >
+          <div className="cv-workspace-scroll">
             <AnimatePresence mode="wait">
               <motion.section
                 key={activeTab}
-                initial={TAB_MOTION.initial}
-                animate={TAB_MOTION.animate}
-                exit={TAB_MOTION.exit}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                initial={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).initial}
+                animate={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).animate}
+                exit={(FLAT_TABS.includes(activeTab) ? TAB_MOTION_FLAT : TAB_MOTION).exit}
+                transition={{ duration: FLAT_TABS.includes(activeTab) ? 0.18 : 0.4, ease: [0.16, 1, 0.3, 1] }}
                 className="cv-workspace-panel"
                 style={{ transformPerspective: 1200 }}
               >

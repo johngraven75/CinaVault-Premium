@@ -3,7 +3,7 @@ import React, { useState, useCallback, useEffect } from "react";
 import { motion } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "../../store/appStore";
-import { THEME_PRESETS, applyTheme } from "../../themes";
+import { DEFAULT_THEME_ID, THEME_PRESETS, applyTheme } from "../../themes";
 import {
   Settings,
   Palette,
@@ -39,6 +39,24 @@ import {
   type FeatureKey,
 } from "../../features/featureFlags";
 
+const SETTINGS_SEARCH_INDEX: { label: string; section: string; keywords: string }[] = [
+  { label: "Themes & Skins", section: "appearance", keywords: "theme skin color look" },
+  { label: "TV Mode (Lean-Back)", section: "appearance", keywords: "tv lean back remote large screen ten foot" },
+  { label: "Dynamic Accent from Poster", section: "appearance", keywords: "accent color poster artwork" },
+  { label: "Window Opacity", section: "appearance", keywords: "window transparency opacity" },
+  { label: "Appearance", section: "appearance", keywords: "dark light system appearance mode" },
+  { label: "Text size", section: "appearance", keywords: "text size font scale larger" },
+  { label: "Skip Intro Detection", section: "playback", keywords: "skip intro credits outro" },
+  { label: "Default Player", section: "playback", keywords: "player default external vlc mpv" },
+  { label: "Auto-Download Subtitles", section: "playback", keywords: "subtitles opensubtitles captions" },
+  { label: "Chapter Thumbnails", section: "playback", keywords: "chapter thumbnails preview frames" },
+  { label: "Unified Library", section: "library", keywords: "unified library merge duplicates" },
+  { label: "Vision ID", section: "ai", keywords: "vision id ai posters check verification" },
+  { label: "Motion Animations", section: "effects", keywords: "motion animation transitions" },
+  { label: "Particle Effects", section: "effects", keywords: "particles ambient background effects" },
+  { label: "Hardware Transcoding", section: "performance", keywords: "hardware transcoding gpu quality" },
+];
+
 export default function SettingsTab() {
   const {
     settings,
@@ -53,6 +71,7 @@ export default function SettingsTab() {
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState("appearance");
   const [players, setPlayers] = useState<PlayerInfo[]>([]);
+  const [settingsQuery, setSettingsQuery] = useState("");
   const setActiveTab = useAppStore((state) => state.setActiveTab);
 
   // play_media launches the stored executable path, or the system handler for
@@ -103,7 +122,7 @@ export default function SettingsTab() {
   // ── Reset to premium defaults ──
   const handleReset = useCallback(() => {
     const premiumDefaults: Record<string, string> = {
-      theme: "vidhub_flagship",
+      theme: DEFAULT_THEME_ID,
       splash_enabled: "true",
       sidebar_collapsed: "false",
       motion_enabled: "true",
@@ -120,8 +139,8 @@ export default function SettingsTab() {
     for (const key of FEATURE_KEYS) {
       void saveFeature(key, FEATURE_DEFAULTS[key], featureSettings[key]?.config ?? {}).catch(() => {});
     }
-    setTheme("vidhub_flagship");
-    applyTheme("vidhub_flagship");
+    setTheme(DEFAULT_THEME_ID);
+    applyTheme(DEFAULT_THEME_ID);
     addStatusMessage(
       "Settings and feature switches reset to their defaults",
     );
@@ -156,6 +175,34 @@ export default function SettingsTab() {
       <div className="flex flex-1 gap-5 min-h-0">
       {/* ── Section Nav ── */}
       <div className="w-48 shrink-0 space-y-1">
+        <label className="block pb-2">
+          <span className="sr-only">Search settings</span>
+          <input
+            type="search"
+            value={settingsQuery}
+            onChange={(event) => setSettingsQuery(event.target.value)}
+            placeholder="Search settings…"
+            className="cv-input w-full text-xs"
+          />
+        </label>
+        {settingsQuery.trim() && (
+          <div className="space-y-1 pb-2" role="list" aria-label="Settings search results">
+            {SETTINGS_SEARCH_INDEX.filter((entry) =>
+              `${entry.label} ${entry.keywords}`.toLowerCase().includes(settingsQuery.trim().toLowerCase()),
+            ).map((entry) => (
+              <button
+                key={entry.label}
+                type="button"
+                role="listitem"
+                onClick={() => setActiveSection(entry.section)}
+                className="w-full rounded-xl px-3 py-2 text-left text-xs text-cv-subtext hover:bg-white/5 hover:text-cv-text"
+              >
+                {entry.label}
+                <span className="block text-[10px] text-cv-subtext">in {SECTIONS.find((section) => section.id === entry.section)?.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {SECTIONS.map((s) => (
           <button
             key={s.id}
@@ -321,6 +368,30 @@ export default function SettingsTab() {
                 checked={isOn("splash_enabled")}
                 onChange={() => toggle("splash_enabled")}
               />
+
+              <SectionHeader title="Display" desc="Appearance mode and text size" />
+              <SettingRow label="Appearance" desc="Dark keeps your theme; Light uses the light theme; Follow system switches with Windows">
+                <select
+                  value={settings.appearance_mode || "dark"}
+                  onChange={(event) => setSetting("appearance_mode", event.target.value)}
+                  className="cv-input text-xs min-w-[140px]"
+                >
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                  <option value="system">Follow system</option>
+                </select>
+              </SettingRow>
+              <SettingRow label="Text size" desc="Scales text across the app">
+                <select
+                  value={settings.text_scale || "100"}
+                  onChange={(event) => setSetting("text_scale", event.target.value)}
+                  className="cv-input text-xs min-w-[140px]"
+                >
+                  <option value="100">100%</option>
+                  <option value="112">112%</option>
+                  <option value="125">125%</option>
+                </select>
+              </SettingRow>
             </>
           )}
 
