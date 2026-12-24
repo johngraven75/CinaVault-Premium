@@ -19,6 +19,8 @@ export const FEATURE_MATRIX: FeatureCategory[] = [
     name: "Playback & Experience",
     features: [
       { key: "cinema_mode", label: "Cinema Mode", description: "Dims everything around the built-in player while a title plays." },
+      { key: "living_hero", label: "Living Hero", description: "After a short dwell, the Home hero artwork slowly pans and zooms (Ken Burns). Reduced-motion turns it off." },
+      { key: "attract_mode", label: "Poster-Wall Attract Loop", description: "After a minute idle on Home, drift across your poster wall with the Vision ID scan beam. Any input dismisses it." },
       { key: "skip_intro", label: "Skip Intro Detection", description: "Offers Skip Intro from intro chapters, or for the opening seconds you set." },
       { key: "skip_credits", label: "Skip Credits Detection", description: "Offers Skip Credits from credits chapters, or for the closing seconds you set." },
       { key: "next_up", label: "Next Up Notification", description: "Shows the next episode near the end and plays it after a countdown." },

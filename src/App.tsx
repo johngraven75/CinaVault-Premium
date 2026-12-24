@@ -30,6 +30,8 @@ import SettingsTab from "./components/tabs/SettingsTab";
 import VaultLock from "./components/VaultLock";
 import { getVaultStatus, type VaultStatus } from "./services/vault";
 import FirstRunSetup from "./components/setup/FirstRunSetup";
+import PremiereMode from "./components/experience/PremiereMode";
+import AttractMode from "./components/experience/AttractMode";
 import WhosWatchingGate from "./components/profiles/WhosWatchingGate";
 import TvModeSuggestion from "./components/TvModeSuggestion";
 import LibraryPlayer from "./components/player/LibraryPlayer";
@@ -497,6 +499,8 @@ export default function App(): JSX.Element {
       </motion.div>
 
       <FirstRunSetup />
+      <PremiereMode />
+      <AttractMode />
       <WhosWatchingGate />
       <TvModeSuggestion />
       <LibraryPlayer />

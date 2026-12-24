@@ -24,6 +24,34 @@
 .cv-cine-layer.is-active {
   opacity: 1;
 }
+.cv-cine-layer.is-active.is-living {
+  animation: cv-ken-burns 14s ease-in-out forwards;
+}
+@keyframes cv-ken-burns {
+  from { transform: scale(1) translate(0, 0); }
+  to { transform: scale(1.08) translate(-1.5%, 1%); }
+}
+.cv-attract-track {
+  width: max-content;
+  animation: cv-attract-dolly 60s ease-in-out infinite alternate;
+}
+@keyframes cv-attract-dolly {
+  from { transform: translateX(0); }
+  to { transform: translateX(-42%); }
+}
+.cv-attract-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 120px;
+  background: linear-gradient(90deg, transparent, rgba(92, 246, 255, 0.16), transparent);
+  animation: cv-attract-beam 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes cv-attract-beam {
+  from { left: -120px; }
+  to { left: 100%; }
+}
 .cv-cine-glow {
   position: absolute;
   inset: 0;
@@ -346,9 +374,15 @@ html.cv-tv .cyber-title {
     animation: none;
   }
   .cv-cine-layer { transition: none; }
+  .cv-cine-layer.is-active.is-living,
+  .cv-attract-track,
+  .cv-attract-beam { animation: none; }
   .cv-bloom { animation: none; }
 }
 html.cv-reduce-motion .cv-poster-shimmer::after,
-html.cv-reduce-motion .cv-orb-wave > span {
+html.cv-reduce-motion .cv-orb-wave > span,
+html.cv-reduce-motion .cv-cine-layer.is-active.is-living,
+html.cv-reduce-motion .cv-attract-track,
+html.cv-reduce-motion .cv-attract-beam {
   animation: none;
 }

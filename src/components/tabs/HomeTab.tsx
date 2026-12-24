@@ -60,7 +60,9 @@ import { CopiesList, CopyCountBadge } from "../library/UnifiedCopies";
 import type { MediaCopyInfo } from "../../store/appStore";
 import DiscoveryShelves from "../discovery/DiscoveryShelves";
 import VisionIdCard from "../ai/VisionIdCard";
-import { loadMetadataFlags, type MetadataFlag } from "../../services/metadataVerification";
+import VerificationReveal from "../ai/VerificationReveal";
+import { applyNaturalQuery, hasNaturalIntent, parseNaturalQuery } from "../../services/naturalSearch";
+import { loadMetadataFlags, METADATA_FLAGS_SETTING, parseMetadataFlags, type MetadataFlag } from "../../services/metadataVerification";
 import DetailExtras from "../discovery/DetailExtras";
 import MediaBadges from "../experience/MediaBadges";
 import CinematicBackdrop from "../experience/CinematicBackdrop";
@@ -456,14 +458,22 @@ export default function HomeTab(): JSX.Element {
   const filteredItems = useMemo(() => {
     let items = displayableMediaItems;
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      items = items.filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.genre?.toLowerCase().includes(q) ||
-          item.resolution?.toLowerCase().includes(q) ||
-          item.codec?.toLowerCase().includes(q),
-      );
+      // Conversational search (F2): phrases like "funny movies from the
+      // 90s" parse into genre/decade/type/rating filters locally; plain
+      // text keeps the original substring behaviour.
+      const parsed = parseNaturalQuery(searchQuery);
+      if (hasNaturalIntent(parsed, searchQuery)) {
+        items = applyNaturalQuery(items, parsed);
+      } else {
+        const q = searchQuery.toLowerCase();
+        items = items.filter(
+          (item) =>
+            item.title.toLowerCase().includes(q) ||
+            item.genre?.toLowerCase().includes(q) ||
+            item.resolution?.toLowerCase().includes(q) ||
+            item.codec?.toLowerCase().includes(q),
+        );
+      }
     }
     if (typeFilter !== "all") {
       items = items.filter((item) => item.media_type === typeFilter);
@@ -524,6 +534,17 @@ export default function HomeTab(): JSX.Element {
   const verifiedCount = filteredItems.filter((item) => item.verified).length;
   const movieCount = filteredItems.filter((item) => item.media_type === "movie").length;
   const inventoryLabel = authoritativeCount === null ? "Unavailable" : authoritativeCount.toLocaleString();
+
+  const handleDismissVisionFlag = async (flag: MetadataFlag) => {
+    setVisionFlags((current) => current.filter((entry) => entry.itemId !== flag.itemId));
+    try {
+      const raw = await invoke<string | null>("get_setting", { key: METADATA_FLAGS_SETTING }).catch(() => null);
+      const remaining = parseMetadataFlags(raw).filter((entry) => entry.itemId !== flag.itemId);
+      await invoke("set_setting", { key: METADATA_FLAGS_SETTING, value: JSON.stringify(remaining) });
+    } catch (error) {
+      addStatusMessage(`Could not dismiss the Vision ID flag for ${flag.title}: ${String(error)}`);
+    }
+  };
 
   const handlePlay = async (item: MediaItem) => {
     if (!canPlayMediaItem(item)) {
@@ -671,7 +692,7 @@ export default function HomeTab(): JSX.Element {
     <div className="cyber-home space-y-5">
       <section className="cyber-hero">
         {isFeatureOn(featureSettings, "particle_bg") && <MeteorShower meteorCount={34} />}
-        <CinematicBackdrop imageSrc={heroImageSrc} onColor={setHeroColor} />
+        <CinematicBackdrop imageSrc={heroImageSrc} onColor={setHeroColor} living={isFeatureOn(featureSettings, "living_hero") && settings.motion_enabled !== "false"} />
         <div className="relative z-10 grid min-h-[310px] gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col justify-end">
             <div className="cyber-eyebrow mb-2 flex items-center gap-2">
@@ -679,7 +700,11 @@ export default function HomeTab(): JSX.Element {
             </div>
             {heroItem ? (
               <>
-                <motion.h2 key={heroItem.id ?? heroItem.title} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} className="cyber-title max-w-4xl text-4xl font-black tracking-tight lg:text-6xl">{heroItem.title}</motion.h2>
+                {heroItem.logo_path || heroItem.logo_url ? (
+                  <motion.img key={heroItem.id ?? heroItem.title} src={resolveMediaImageSrc(heroItem.logo_path || heroItem.logo_url)} alt={heroItem.title} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} className="max-h-28 w-auto max-w-xl object-contain object-left" />
+                ) : (
+                  <motion.h2 key={heroItem.id ?? heroItem.title} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} className="cyber-title max-w-4xl text-4xl font-black tracking-tight lg:text-6xl">{heroItem.title}</motion.h2>
+                )}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {heroItem.year && <span className="cyber-chip">{heroItem.year}</span>}
                   <span className="cyber-chip">{heroItem.media_type || "media"}</span>
@@ -698,6 +723,7 @@ export default function HomeTab(): JSX.Element {
               {heroItem ? (
                 <>
                   <button type="button" onClick={() => void handlePlay(heroItem)} className="cyber-button"><Play size={15} /> Play</button>
+                  <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("cinavault:premiere", { detail: heroItem }))} className="cyber-button" aria-label={`Premiere ${heroItem.title}`}>Premiere</button>
                   <button type="button" onClick={() => setSelectedMedia(heroItem)} className="cyber-button"><Sparkles size={15} /> Details</button>
                   <button type="button" onClick={() => void handleCheckMetadata(heroItem)} className="cyber-button is-amber"><Search size={15} /> Check metadata</button>
                 </>
@@ -721,6 +747,14 @@ export default function HomeTab(): JSX.Element {
       <DiscoveryShelves skin="holo" onSelect={setSelectedMedia} onFocusItem={setFocusedItem} />
 
       <VisionIdCard />
+
+      <VerificationReveal
+        flags={visionFlags}
+        items={new Map(displayableMediaItems.filter((item) => item.id != null).map((item) => [item.id as number, item]))}
+        onRecheck={(item) => void handleCheckMetadata(item)}
+        onDismiss={(flag) => void handleDismissVisionFlag(flag)}
+        onSelect={setSelectedMedia}
+      />
 
       <section className="cyber-control-core" aria-label="Browse all titles">
         <div className="relative z-10 mb-4">
@@ -812,9 +846,9 @@ export default function HomeTab(): JSX.Element {
 
         <AnimatePresence mode="wait">
         {selectedMedia && (
-          <motion.aside key={selectedMedia.id || selectedMedia.title} initial={{ opacity: 0, x: 36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 36, scale: 0.97 }} transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }} className="cyber-terminal-panel holo-glass-panel p-4">
+          <motion.aside key={selectedMedia.id || selectedMedia.title} initial={{ opacity: 0, x: 36, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 36, scale: 0.97 }} transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }} className="cyber-terminal-panel holo-glass-panel p-4" style={heroColor ? { background: `linear-gradient(160deg, rgba(${heroColor.r}, ${heroColor.g}, ${heroColor.b}, 0.20), rgba(0, 0, 0, 0.35) 58%)`, borderColor: `rgba(${heroColor.r}, ${heroColor.g}, ${heroColor.b}, 0.45)` } : undefined}>
             <div className="mb-4 flex items-start justify-between gap-3">
-              <div><div className="cyber-eyebrow flex items-center gap-2"><Sparkles size={13} /> Details</div><h3 className="mt-1 text-xl font-black leading-tight text-cv-text">{selectedMedia.title}</h3></div>
+              <div><div className="cyber-eyebrow flex items-center gap-2"><Sparkles size={13} /> Details</div>{selectedMedia.logo_path || selectedMedia.logo_url ? <img src={resolveMediaImageSrc(selectedMedia.logo_path || selectedMedia.logo_url)} alt={selectedMedia.title} className="mt-2 max-h-16 w-auto max-w-[240px] object-contain object-left" /> : <h3 className="mt-1 text-xl font-black leading-tight text-cv-text">{selectedMedia.title}</h3>}</div>
               <button type="button" onClick={() => setSelectedMedia(null)} className="cyber-button h-10 w-10 px-0" title="Close details"><X size={15} /></button>
             </div>
             <MediaPosterImage path={selectedMedia.poster_path || selectedMedia.backdrop_path} alt={selectedMedia.title} className="mb-4 max-h-72 w-full rounded border border-cyan-300/25 object-cover opacity-90" fallbackClassName="mb-4 flex h-56 w-full items-center justify-center rounded border border-cyan-300/25 bg-black/40" fallbackSize={46} />
@@ -831,6 +865,7 @@ export default function HomeTab(): JSX.Element {
             {!IS_STORE_SAFE && selectedMedia.media_type === "adult" && <AdultChapterArtwork filePath={selectedMedia.file_path} />}
             <div className="mt-4 grid gap-2">
               <button type="button" onClick={() => void handlePlay(selectedMedia)} className="cyber-button"><Play size={14} /> Play</button>
+              <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("cinavault:premiere", { detail: selectedMedia }))} className="cyber-button" aria-label={`Premiere ${selectedMedia.title}`}>Premiere</button>
               <button type="button" onClick={() => void handleVerify(selectedMedia)} className="cyber-button"><CheckCircle size={14} /> Mark as verified</button>
               <button type="button" onClick={() => void handleCheckMetadata(selectedMedia)} disabled={metadataCheckId === selectedMedia.id} className="cyber-button is-amber disabled:opacity-60">{metadataCheckId === selectedMedia.id ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />} Check Metadata</button>
               <button type="button" onClick={() => handleLookup(selectedMedia)} disabled={cardActionId === selectedMedia.id || metadataCheckId === selectedMedia.id} className="cyber-button is-amber disabled:opacity-60" aria-label={`Lookup metadata for ${selectedMedia.title}`}><Sparkles size={14} /> Lookup Metadata</button>
