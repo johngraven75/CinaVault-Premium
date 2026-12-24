@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "CinaVault Premium — v2.1.7 Beta 6 Build 218",
+        "title": "CinaVault Premium \u2014 v2.1.7 Beta 6 Build 218",
         "width": 1400,
         "height": 900,
         "minWidth": 1024,
@@ -20,8 +20,14 @@
         "resizable": true,
         "fullscreen": false,
         "decorations": true,
-        "transparent": false,
-        "center": true
+        "transparent": true,
+        "center": true,
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ],
+          "state": "active"
+        }
       }
     ],
     "security": {

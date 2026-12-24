@@ -169,8 +169,8 @@ function StatusTile({
     <div className="flex items-center gap-2 rounded-[15px] border border-white/[0.08] bg-black/20 px-3 py-2">
       {icon}
       <div>
-        <div className="text-[10px] font-black text-white">{title}</div>
-        <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-slate-500">
+        <div className="text-xs font-black text-white">{title}</div>
+        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
           {subtitle}
         </div>
       </div>
