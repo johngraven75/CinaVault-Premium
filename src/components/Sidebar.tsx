@@ -56,7 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "casting",
-    label: "Casting",
+    label: "Casting Center",
     icon: Cast,
     zone: "Browse",
     detail: "Play on another screen",
@@ -91,10 +91,17 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "ai",
-    label: "AI",
+    label: "AI Autopilot",
     icon: BrainCircuit,
     zone: "Browse",
     detail: "Identification and posters",
+  },
+  {
+    id: "hf-models",
+    label: "HF Models",
+    icon: Sparkles,
+    zone: "Browse",
+    detail: "Free model catalog",
   },
   {
     id: "plugins",
@@ -239,13 +246,13 @@ export default function Sidebar(): JSX.Element {
               className="min-w-0"
             >
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-cv-accent">
-                <Film size={11} /> Premium Media Server
+                <Film size={11} /> Spatial Media OS
               </div>
               <div className="truncate text-xl font-black tracking-[-0.03em] text-cv-text">
                 CinaVault
               </div>
               <div className="text-[11px] font-semibold text-cv-subtext">
-                {BUILD_INFO.displayName} · Online
+                Premium Media Server · {BUILD_INFO.displayName} · Online
               </div>
             </motion.div>
           )}
