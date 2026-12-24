@@ -30,6 +30,8 @@ import SettingsTab from "./components/tabs/SettingsTab";
 import VaultLock from "./components/VaultLock";
 import { getVaultStatus, type VaultStatus } from "./services/vault";
 import FirstRunSetup from "./components/setup/FirstRunSetup";
+import WhosWatchingGate from "./components/profiles/WhosWatchingGate";
+import TvModeSuggestion from "./components/TvModeSuggestion";
 import LibraryPlayer from "./components/player/LibraryPlayer";
 // The agent (WebGL head + chat) loads only when it is switched on.
 const HoloAgent = lazy(() => import("./components/agent/HoloAgent"));
@@ -495,6 +497,8 @@ export default function App(): JSX.Element {
       </motion.div>
 
       <FirstRunSetup />
+      <WhosWatchingGate />
+      <TvModeSuggestion />
       <LibraryPlayer />
       {isFeatureOn(featureSettings, "holo_agent") && (
         <Suspense fallback={null}>

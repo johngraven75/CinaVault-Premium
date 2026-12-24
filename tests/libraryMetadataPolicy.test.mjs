@@ -79,5 +79,5 @@ test("the single-title lookup falls back to every enabled adult provider", () =>
   assert.match(guard, /fetch_adult_metadata_for_batch\(&client, &extra_adult/);
   const ext = read("metadata_ext.rs");
   assert.match(ext, /EXTRA_ADULT_PROVIDER_KEYS: &\[&str\] =\s*&\["porn_site_nuxt", "iafd", "phoenixadult", "pgma"\]/);
-  assert.match(read("lib.rs"), /metadata_ext::enable_all_adult_providers_once\(&database\)/);
+  assert.match(read("lib.rs"), /metadata_ext::enable_default_adult_providers_once\(&database\)/);
 });

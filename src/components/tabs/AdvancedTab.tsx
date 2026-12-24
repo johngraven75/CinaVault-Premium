@@ -123,7 +123,7 @@ export default function AdvancedTab() {
       {/* Feature Matrix */}
       <div className="glass-panel p-5">
         <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-          <Zap size={16} className="text-cv-accent" /> Feature Matrix
+          <Zap size={16} className="text-cv-accent" /> Feature switches
         </h3>
         <div className="space-y-2">
           {FEATURE_MATRIX.map((cat) => (

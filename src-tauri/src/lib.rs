@@ -259,7 +259,7 @@ pub fn run() {
             if let Err(error) = collections::ensure_tables(&database) {
                 log::warn!("Collection tables could not be prepared: {error}");
             }
-            if let Err(error) = metadata_ext::enable_all_adult_providers_once(&database) {
+            if let Err(error) = metadata_ext::enable_default_adult_providers_once(&database) {
                 log::warn!("Adult metadata providers could not be enabled: {error}");
             }
 
