@@ -2,7 +2,7 @@
 import "./styles/media-card.css";
 import "./styles/cinematic-skin.css";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FC, JSX } from "react";
+import type { FC, JSX, WheelEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -40,6 +40,10 @@ const HoloAgent = lazy(() => import("./components/agent/HoloAgent"));
 import { pluginEngine } from "./data/pluginAdapter";
 import { AI_MEDIA_AGENT_ENABLED } from "./services/aiMediaAgent";
 import { startAiMediaAutopilot } from "./services/aiMediaAutopilot";
+import {
+  getWheelDeltaPixels,
+  getWheelScrolledTop,
+} from "./utils/pageWheelScroll";
 import { requestStopPosterAutopilot, startPosterAutopilot } from "./services/aiPosterAutopilot";
 import {
   requestStopMetadataVerificationAutopilot,
@@ -130,6 +134,40 @@ const TAB_MOTION = {
   },
 };
 
+function findScrollableAncestor(
+  target: Element,
+  root: HTMLElement,
+): HTMLElement {
+  let node: HTMLElement | null =
+    target instanceof HTMLElement ? target : target.parentElement;
+
+  while (node && node !== root) {
+    const style = window.getComputedStyle(node);
+    if (
+      /(auto|scroll)/.test(style.overflowY) &&
+      node.scrollHeight > node.clientHeight
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+
+  return root;
+}
+
+function canScrollInDirection(
+  element: HTMLElement,
+  deltaPixels: number,
+): boolean {
+  if (deltaPixels > 0) {
+    return element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+  }
+  if (deltaPixels < 0) {
+    return element.scrollTop > 0;
+  }
+  return false;
+}
+
 function readLocalPersistedState(): Record<string, string> {
   try {
     const raw = localStorage.getItem("cinavault_state");
@@ -201,6 +239,7 @@ export default function App(): JSX.Element {
 
   const isSaving = useRef(false);
   const hasRestoredSettings = useRef(false);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const activeTitle = TAB_TITLES[activeTab];
   const featureCount = useMemo(() => getEnabledCinaVaultFeatures().length, []);
   const serverName = useMemo(() => getPreferredMediaServer().primary, []);
@@ -415,6 +454,34 @@ export default function App(): JSX.Element {
     saveState,
   ]);
 
+  const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof Element)) return;
+    const root = mainScrollRef.current;
+    if (!root) return;
+    const scrollable = findScrollableAncestor(event.target, root);
+    const deltaPixels = getWheelDeltaPixels(
+      event.deltaY,
+      event.deltaMode,
+      root.clientHeight,
+    );
+
+    if (!canScrollInDirection(scrollable, deltaPixels)) {
+      const parentScroll = findScrollableAncestor(
+        scrollable.parentElement || root,
+        root,
+      );
+      if (canScrollInDirection(parentScroll, deltaPixels)) {
+        parentScroll.scrollTop = getWheelScrolledTop(
+          parentScroll.scrollTop,
+          deltaPixels,
+          parentScroll.scrollHeight,
+          parentScroll.clientHeight,
+        );
+        event.preventDefault();
+      }
+    }
+  }, []);
+
   const shell = useShellPreferences(settings, featureSettings);
   useTvMode();
   const CurrentTabComponent = TAB_COMPONENTS[activeTab];
@@ -466,7 +533,7 @@ export default function App(): JSX.Element {
         <main className="cv-command-deck">
           <Header />
 
-          <section className="cv-page-heading" aria-label={`${activeTitle.title} heading`}>
+          <section className="cv-page-heading cv-context-stage" aria-label={`${activeTitle.title} heading`}>
             <motion.div
               key={`${activeTab}-title`}
               initial={{ opacity: 0, x: -12 }}
@@ -477,9 +544,30 @@ export default function App(): JSX.Element {
               <h1 className="cv-page-title">{activeTitle.title}</h1>
               <p className="cv-page-subtitle">{activeTitle.subtitle}</p>
             </motion.div>
+
+            <div className="cv-stage-telemetry" aria-label="Server status">
+              <div className="cv-telemetry-card">
+                <div className="cv-telemetry-value">
+                  {AI_MEDIA_AGENT_ENABLED ? "Enabled" : "Disabled"}
+                </div>
+                <div className="cv-telemetry-label">AI media agent</div>
+              </div>
+              <div className="cv-telemetry-card">
+                <div className="cv-telemetry-value">{featureCount}</div>
+                <div className="cv-telemetry-label">Features enabled</div>
+              </div>
+              <div className="cv-telemetry-card">
+                <div className="cv-telemetry-value">{serverName}</div>
+                <div className="cv-telemetry-label">Media server</div>
+              </div>
+            </div>
           </section>
 
-          <div className="cv-workspace-scroll">
+          <div
+            ref={mainScrollRef}
+            className="cv-workspace-scroll"
+            onWheel={handleWheel}
+          >
             <AnimatePresence mode="wait">
               <motion.section
                 key={activeTab}
