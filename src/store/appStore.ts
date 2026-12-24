@@ -57,6 +57,9 @@ export interface MediaItem {
   overview?: string;
   poster_path?: string;
   backdrop_path?: string;
+  /** Provider logo artwork (clear art) when metadata supplies it. */
+  logo_path?: string;
+  logo_url?: string;
   genre?: string;
   /** Cast names when metadata supplies them (NFO/provider); absent on most rows today. */
   cast?: string[] | string;

@@ -1,5 +1,7 @@
 {
   "cinema_mode": true,
+  "living_hero": true,
+  "attract_mode": false,
   "skip_intro": true,
   "skip_credits": true,
   "next_up": true,
