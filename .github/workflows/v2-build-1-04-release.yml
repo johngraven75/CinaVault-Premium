@@ -212,6 +212,15 @@ jobs:
         run: |
           ./scripts/configure-windows-signing.ps1 -ConfigPath "$env:RUNNER_TEMP\cinavault-signing.tauri.json"
 
+      - name: Configure self-signed code signing
+        id: pfxsigning
+        if: steps.signing.outputs.enabled != 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          ./scripts/configure-windows-signing-pfx.ps1 -ConfigPath "$env:RUNNER_TEMP\cinavault-signing.tauri.json"
       - name: Install Artifact Signing CLI
         if: steps.signing.outputs.enabled == 'true'
         run: cargo install artifact-signing-cli --version 0.11.0 --locked
@@ -246,7 +255,11 @@ jobs:
         shell: pwsh
         run: ./scripts/verify-windows-signatures.ps1 -Root 'src-tauri\target\x86_64-pc-windows-msvc\release'
 
-      - name: Stage installers and finalize test notes
+      - name: Verify installer signatures (self-signed)
+        if: steps.pfxsigning.outputs.enabled == 'true'
+        shell: pwsh
+        run: ./scripts/verify-windows-signatures-pfx.ps1 -Root 'src-tauri\target\x86_64-pc-windows-msvc\release'
+        - name: Stage installers and finalize test notes
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path installer-staging -Force | Out-Null
