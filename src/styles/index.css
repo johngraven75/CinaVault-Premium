@@ -5,23 +5,23 @@
 /* ====== CinaVault Premium — Global Styles ====== */
 
 :root {
-  --cv-bg: #050507;
-  --cv-panel: rgba(12, 13, 18, 0.9);
-  --cv-panel-2: rgba(20, 22, 30, 0.82);
-  --cv-panel-3: rgba(30, 33, 44, 0.72);
-  --cv-text: #f2f5f9;
-  --cv-subtext: #9aa7b8;
-  --cv-accent: #9fc3ff;
-  --cv-accent-2: #5f83b8;
-  --cv-accent-3: #33507e;
-  --cv-gold: #d8c690;
-  --cv-row-a: rgba(10, 11, 16, 0.74);
-  --cv-row-b: rgba(17, 19, 27, 0.68);
+  --cv-bg: #0b0910;
+  --cv-panel: rgba(30, 24, 10, 0.88);
+  --cv-panel-2: rgba(42, 33, 14, 0.82);
+  --cv-panel-3: rgba(56, 44, 18, 0.72);
+  --cv-text: #fdf6e3;
+  --cv-subtext: #b8ab8d;
+  --cv-accent: #f5c86b;
+  --cv-accent-2: #c9932b;
+  --cv-accent-3: #7a5514;
+  --cv-gold: #f5c86b;
+  --cv-row-a: rgba(24, 19, 8, 0.74);
+  --cv-row-b: rgba(35, 28, 12, 0.68);
   --cv-danger: #ff5470;
-  --cv-neon-1: #eef4ff;
-  --cv-neon-2: #9fc3ff;
-  --cv-neon-3: #5f83b8;
-  --cv-hot: #9fc3ff;
+  --cv-neon-1: #fff0c2;
+  --cv-neon-2: #f5c86b;
+  --cv-neon-3: #c9932b;
+  --cv-hot: #f5c86b;
   --cv-success: #7ee2a8;
   --cv-ink: #02050b;
   --cv-control-radius: 8px;

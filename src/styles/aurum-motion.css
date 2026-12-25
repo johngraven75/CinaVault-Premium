@@ -1,0 +1,139 @@
+/* CinaVault Premium — Phase 7 showpiece motion & shape layer.
+   Theme-agnostic: every rule derives from the --cv-* tokens, so each
+   preset (Aurum Noir, Neon Dynasty, Aurora Royale, and the existing
+   skins) gets the deep radii, springy card motion, hero shine sweep,
+   drifting aurora glow, and gradient primary treatment in its own
+   colors. Animations animate transform/opacity only. Imported last
+   (App.tsx, after cinematic-skin.css) so these additive overrides win
+   over the earlier sheets at equal specificity. */
+
+/* ── Drifting aurora glow behind the app shell ─────────────────────── */
+.cv-app {
+  position: relative;
+}
+.cv-app::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 300px at 14% -4%, color-mix(in srgb, var(--cv-accent) 17%, transparent), transparent 62%),
+    radial-gradient(680px 340px at 86% 2%, color-mix(in srgb, var(--cv-accent-2) 14%, transparent), transparent 62%),
+    radial-gradient(620px 520px at 50% 112%, color-mix(in srgb, var(--cv-gold) 9%, transparent), transparent 62%);
+  animation: cv-aurora-drift 16s ease-in-out infinite alternate;
+}
+@keyframes cv-aurora-drift {
+  from { transform: translate3d(-1.6%, -1%, 0) scale(1); }
+  to { transform: translate3d(1.6%, 1.6%, 0) scale(1.05); }
+}
+.cv-shell-frame {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Deep rounded corners ──────────────────────────────────────────── */
+.media-card,
+.poster-card,
+.movie-card,
+.library-card {
+  border-radius: 20px;
+}
+.cv-workspace-panel {
+  border-radius: 24px;
+}
+.cv-btn,
+.cv-btn-sm {
+  border-radius: 999px;
+}
+
+/* ── Springy media cards: lift, scale, accent glow ─────────────────── */
+.media-card,
+.poster-card,
+.movie-card,
+.library-card {
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.25),
+    box-shadow 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.25),
+    border-color 0.38s ease;
+}
+.media-card:hover,
+.poster-card:hover,
+.movie-card:hover,
+.library-card:hover {
+  transform: translateY(-6px) scale(1.025);
+  border-color: var(--cv-accent);
+  box-shadow:
+    0 18px 38px color-mix(in srgb, var(--cv-accent) 35%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* ── Shine sweep across the living hero backdrop ───────────────────── */
+.cv-cine-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 42%,
+    color-mix(in srgb, var(--cv-gold) 16%, transparent) 50%,
+    transparent 58%
+  );
+  transform: translateX(-130%);
+  animation: cv-shine-sweep 6.5s ease-in-out infinite;
+}
+@keyframes cv-shine-sweep {
+  0%, 55% { transform: translateX(-130%); }
+  88%, 100% { transform: translateX(130%); }
+}
+
+/* ── Gradient story: primary buttons + active nav rail ─────────────── */
+.cv-btn-primary {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--cv-gold) 55%, #ffffff) 0%,
+    var(--cv-accent) 46%,
+    var(--cv-accent-2) 100%
+  );
+  border-color: color-mix(in srgb, var(--cv-gold) 60%, transparent);
+  color: var(--cv-ink);
+  box-shadow:
+    0 10px 26px color-mix(in srgb, var(--cv-accent) 38%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4),
+    box-shadow 0.3s ease;
+}
+.cv-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 32px color-mix(in srgb, var(--cv-accent) 50%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+/* The rail's base color is an inline style in Sidebar.tsx; the
+   !important here is the one deliberate override so the active nav
+   item carries the theme gradient in every preset. */
+.sidebar-active-rail {
+  background: linear-gradient(180deg, var(--cv-gold), var(--cv-accent-2)) !important;
+  box-shadow: 0 0 14px var(--cv-accent) !important;
+}
+
+/* ── Reduced motion: still the shape, none of the movement ─────────── */
+@media (prefers-reduced-motion: reduce) {
+  .cv-app::before,
+  .cv-cine-backdrop::after {
+    animation: none;
+  }
+  .media-card,
+  .poster-card,
+  .movie-card,
+  .library-card,
+  .cv-btn-primary {
+    transition: none;
+  }
+}
+html.cv-reduce-motion .cv-app::before,
+html.cv-reduce-motion .cv-cine-backdrop::after {
+  animation: none;
+}
