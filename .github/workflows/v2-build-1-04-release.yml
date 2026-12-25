@@ -259,7 +259,7 @@ jobs:
         if: steps.pfxsigning.outputs.enabled == 'true'
         shell: pwsh
         run: ./scripts/verify-windows-signatures-pfx.ps1 -Root 'src-tauri\target\x86_64-pc-windows-msvc\release'
-        - name: Stage installers and finalize test notes
+      - name: Stage installers and finalize test notes
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path installer-staging -Force | Out-Null
