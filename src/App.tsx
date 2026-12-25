@@ -1,6 +1,7 @@
 // Build 140 Futuristic Application Shell compatibility retained by Build 170.
 import "./styles/media-card.css";
 import "./styles/cinematic-skin.css";
+import "./styles/aurum-motion.css";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FC, JSX, WheelEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";

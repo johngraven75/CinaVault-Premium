@@ -223,6 +223,24 @@ export const THEME_PRESETS: ThemePreset[] = [
     "#050507|rgba(12, 13, 18, 0.9)|rgba(20, 22, 30, 0.82)|rgba(30, 33, 44, 0.72)|#f2f5f9|#9aa7b8|#9fc3ff|#5f83b8|#33507e|#d8c690|rgba(10, 11, 16, 0.74)|rgba(17, 19, 27, 0.68)|#ff5470|#eef4ff|#9fc3ff|#5f83b8",
   ),
   compactPreset(
+    "aurum_noir",
+    "Aurum Noir",
+    "Showpiece skin: champagne gold on deep charcoal-black glass, warm ivory text, and a glittering gold gradient story. The flagship luxury default.",
+    "#0b0910|rgba(30, 24, 10, 0.88)|rgba(42, 33, 14, 0.82)|rgba(56, 44, 18, 0.72)|#fdf6e3|#b8ab8d|#f5c86b|#c9932b|#7a5514|#f5c86b|rgba(24, 19, 8, 0.74)|rgba(35, 28, 12, 0.68)|#ff5470|#fff0c2|#f5c86b|#c9932b",
+  ),
+  compactPreset(
+    "neon_dynasty",
+    "Neon Dynasty",
+    "Showpiece skin: electric magenta, violet, and cyan neon on deep space-indigo glass. The future-console look.",
+    "#08071a|rgba(24, 16, 54, 0.88)|rgba(34, 22, 72, 0.82)|rgba(46, 30, 96, 0.72)|#f4f0ff|#a99fd6|#e879f9|#a78bfa|#67e8f9|#ffd166|rgba(16, 10, 40, 0.74)|rgba(24, 16, 58, 0.68)|#ff355f|#67e8f9|#a78bfa|#e879f9",
+  ),
+  compactPreset(
+    "aurora_royale",
+    "Aurora Royale",
+    "Showpiece skin: iridescent mint, sky, and lilac aurora shimmer over deep emerald glass. Fresh, alive, premium.",
+    "#04120e|rgba(6, 32, 24, 0.88)|rgba(9, 44, 33, 0.82)|rgba(13, 58, 44, 0.72)|#ecfdf5|#93b8a8|#5eead4|#7dd3fc|#c4b5fd|#f6c453|rgba(4, 26, 19, 0.74)|rgba(7, 38, 28, 0.68)|#ff5470|#a7f3d0|#5eead4|#7dd3fc",
+  ),
+  compactPreset(
     "cinema",
     "Cinema",
     "Cinematic skin: deep oxblood velvet, warm ivory text, and a crimson-and-gold accent, like a classic picture palace.",
@@ -361,7 +379,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
-export const DEFAULT_THEME_ID = "obsidian";
+export const DEFAULT_THEME_ID = "aurum_noir";
 
 export function resolveTheme(themeId: string): ThemePreset {
   return THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS.find((t) => t.id === DEFAULT_THEME_ID) || THEME_PRESETS[0];

@@ -1,6 +1,7 @@
 // CinaVault Premium — Global State Store (Zustand) with Persistence
 import { create } from "zustand";
 import { sanitizeMetadataProviders } from "../utils/pluginUiSafety";
+import { DEFAULT_THEME_ID } from "../themes";
 import featureDefaults from "../features/featureDefaults.json";
 import { applyLibraryProviderPolicy } from "../services/libraryMetadataPolicy";
 import {
@@ -396,7 +397,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   // Theme
-  currentTheme: "obsidian",
+  currentTheme: DEFAULT_THEME_ID,
   setTheme: (theme) => set({ currentTheme: theme }),
 
   // Library
@@ -550,7 +551,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const settings: Record<string, string> = {};
     let activeTab: TabId = "home";
     let sidebarCollapsed = false;
-    let currentTheme = "obsidian";
+    let currentTheme: string = DEFAULT_THEME_ID;
     let libraryView: "list" | "card" = "card";
     let featureSettings = { ...DEFAULT_FEATURE_SETTINGS };
     let metadataProviders = [...DEFAULT_PROVIDERS];
