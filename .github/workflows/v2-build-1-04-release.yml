@@ -255,7 +255,13 @@ jobs:
         shell: pwsh
         run: ./scripts/verify-windows-signatures.ps1 -Root 'src-tauri\target\x86_64-pc-windows-msvc\release'
 
-      - name: Verify installer signatures (self-signed)
+      - name: Final signing pass (self-signed)
+        if: steps.pfxsigning.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+            $root = 'src-tauri\target\x86_64-pc-windows-msvc\release'
+            & ./scripts/sign-windows-pfx.ps1 (Join-Path $root 'cinavault-premium.exe')
+            Get-ChildItem (Join-Path $root 'bundle') -Recurse -File | Where-Object { $_.Extension -in '.msi', '.exe' } | ForEach-Object { & ./scripts/sign-windows-pfx.ps1 $_.FullName }- name: Verify installer signatures (self-signed)
         if: steps.pfxsigning.outputs.enabled == 'true'
         shell: pwsh
         run: ./scripts/verify-windows-signatures-pfx.ps1 -Root 'src-tauri\target\x86_64-pc-windows-msvc\release'
