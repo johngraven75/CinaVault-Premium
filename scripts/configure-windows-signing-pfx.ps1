@@ -3,6 +3,9 @@ param(
     # Where to write the Tauri config overlay that turns signing on.
     [string]$ConfigPath = (Join-Path ([IO.Path]::GetTempPath()) 'cinavault-signing.tauri.json'),
 
+    # Absolute path of sign-windows-pfx.ps1; defaults to the copy next to this script.
+    [string]$SignScript = (Join-Path $PSScriptRoot 'sign-windows-pfx.ps1'),
+
     # The self-signed CinaVault code-signing certificate (SHA-1 thumbprint).
     [string]$Thumbprint = 'C0A6F0830FFB53D82421196C5C09DAE8DAC3E948'
 )
@@ -11,10 +14,13 @@ param(
 # When the WINDOWS_CERTIFICATE (base64 PFX) and WINDOWS_CERTIFICATE_PASSWORD
 # secrets are present, and Azure Artifact Signing has not already configured
 # signing, this imports the PFX into the runner's CurrentUser\My store and
-# writes a Tauri overlay that signs via Tauri's native certificateThumbprint
-# support (SHA-256, DigiCert timestamp). Otherwise the build stays unsigned.
-# Azure, when configured, wins: this script changes nothing when
-# CINAVAULT_SIGNING_CONFIG is already set.
+# writes a Tauri overlay whose bundle.windows.signCommand runs
+# sign-windows-pfx.ps1 on each file Tauri signs (app executable, NSIS
+# installer and uninstaller, MSI). The signCommand route mirrors the Azure
+# path; Tauri's native certificateThumbprint route signed the installers
+# but left the app executable unsigned (release run 51854054682).
+# Otherwise the build stays unsigned. Azure, when configured, wins: this
+# script changes nothing when CINAVAULT_SIGNING_CONFIG is already set.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -52,12 +58,15 @@ if ($imported.Thumbprint -ne $Thumbprint) {
     throw "Imported certificate thumbprint $($imported.Thumbprint) does not match the expected $Thumbprint."
 }
 
+$signScript = (Resolve-Path -LiteralPath $SignScript).Path
+
 $overlay = @{
     bundle = @{
         windows = @{
-            certificateThumbprint = $Thumbprint
-            digestAlgorithm       = 'sha256'
-            timestampUrl          = 'http://timestamp.digicert.com'
+            signCommand = @{
+                cmd  = 'pwsh'
+                args = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $signScript, '%1')
+            }
         }
     }
 }
